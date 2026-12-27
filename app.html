@@ -585,14 +585,17 @@
   function getZxReader(){
     if (zxReader || !window.ZXing) return zxReader;
     const hints = new Map();
-    // только QR и обычные линейные штрихкоды («палочками») — чем короче список форматов,
-    // тем быстрее каждая попытка распознать кадр; квадратные/точечные коды (Data Matrix
-    // и т.п.) на наших этикетках не встречаются, их убрали
+    // QR и линейные штрихкоды («палочками»); квадратные/точечные коды (Data Matrix и т.п.)
+    // на наших этикетках не встречаются, их не ищем — не тратим время каждого кадра
     hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
       ZXing.BarcodeFormat.QR_CODE,
       ZXing.BarcodeFormat.CODE_128,
       ZXing.BarcodeFormat.CODE_39,
+      ZXing.BarcodeFormat.CODE_93,
       ZXing.BarcodeFormat.EAN_13,
+      ZXing.BarcodeFormat.EAN_8,
+      ZXing.BarcodeFormat.CODABAR,
+      ZXing.BarcodeFormat.ITF,
     ]);
     hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
     zxReader = new ZXing.BrowserMultiFormatReader(hints);
@@ -642,54 +645,47 @@
     hint.textContent = 'Наведите камеру на штрихкод или QR-код';
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const camBox = box.querySelector('.scancam');
     function flashFrame(ok){
       frame.classList.remove('ok', 'bad');
       frame.classList.add(ok ? 'ok' : 'bad');
       setTimeout(() => { if (frame) frame.classList.remove('ok', 'bad'); }, 650);
     }
     // Штрихкод (в отличие от QR) легко сбивается лишними линиями/текстом рядом в кадре —
-    // на этикетке обычно ещё печатают адрес и второй QR. Поэтому распознаём не весь кадр,
-    // а только то, что реально видно в фиолетовой рамке-подсказке на экране (плюс небольшой
-    // запас по краям, чтобы код не обрезался при небольшой неточности наведения).
-    function cropRectForGuide(){
-      const vw = video.videoWidth, vh = video.videoHeight;
-      const cw = camBox.clientWidth || vw, ch = camBox.clientHeight || vh;
-      const scale = Math.max(cw / vw, ch / vh); // video{object-fit:cover}
-      const dispW = vw * scale, dispH = vh * scale;
-      const offX = (dispW - cw) / 2, offY = (dispH - ch) / 2;
-      const boxLeft = cw * 0.15, boxTop = ch * 0.19, boxW = cw * 0.70, boxH = ch * 0.62; // как .scanframe в CSS
-      let sx = (boxLeft + offX) / scale, sy = (boxTop + offY) / scale;
-      let sw = boxW / scale, sh = boxH / scale;
-      const pad = 0.14;
-      sx -= sw * pad; sy -= sh * pad; sw *= 1 + 2 * pad; sh *= 1 + 2 * pad;
-      sx = Math.max(0, sx); sy = Math.max(0, sy);
-      sw = Math.min(sw, vw - sx); sh = Math.min(sh, vh - sy);
-      return { sx, sy, sw, sh };
+    // на этикетке обычно ещё печатают адрес и второй QR. Поэтому сначала пробуем середину
+    // кадра (там, где рамка-подсказка) — без привязки к размерам блока на экране, чтобы
+    // не зависеть от раскладки страницы; если там не нашли — пробуем кадр целиком (на
+    // случай, если код не попал ровно в центр).
+    function tryDecode(reader, sx, sy, sw, sh){
+      canvas.width = Math.max(1, Math.round(sw)); canvas.height = Math.max(1, Math.round(sh));
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      const res = reader.decodeFromCanvas(canvas);
+      return res && res.getText ? res.getText() : '';
     }
     let lastDecodeAt = 0;
     function tick(){
       if (camState !== st || st.stopped) return;
       const now = Date.now();
-      // кроп маленький — можно пробовать чаще, чем целый кадр
-      if (video.readyState >= 2 && video.videoWidth && now - lastDecodeAt > 100) {
+      if (video.readyState >= 2 && video.videoWidth && now - lastDecodeAt > 150) {
         lastDecodeAt = now;
         const reader = getZxReader();
         if (reader) {
+          const vw = video.videoWidth, vh = video.videoHeight;
+          let code = '';
           try {
-            const { sx, sy, sw, sh } = cropRectForGuide();
-            canvas.width = Math.round(sw); canvas.height = Math.round(sh);
-            ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-            const res = reader.decodeFromCanvas(canvas);
-            const code = res && res.getText ? res.getText() : '';
-            if (code && (code !== st.lastCode || Date.now() - st.lastAt > 2500)) {
-              st.lastCode = code; st.lastAt = Date.now();
-              if (navigator.vibrate) try { navigator.vibrate(50); } catch (e) {}
-              const r = prefix === 'issue' ? applyScanIssue(code) : applyScanStock(code);
-              flashFrame(r.ok);
-              hint.textContent = r.msg;
-            }
-          } catch (e) { /* код не найден в этом кадре — обычное дело, пробуем дальше */ }
+            const cw = Math.round(vw * 0.62), ch = Math.round(vh * 0.72);
+            code = tryDecode(reader, Math.round((vw - cw) / 2), Math.round((vh - ch) / 2), cw, ch);
+          } catch (e) { /* не нашли в центре — пробуем весь кадр ниже */ }
+          if (!code) {
+            try { code = tryDecode(reader, 0, 0, vw, vh); }
+            catch (e) { /* не нашли нигде в этом кадре — обычное дело, пробуем в следующем */ }
+          }
+          if (code && (code !== st.lastCode || Date.now() - st.lastAt > 2500)) {
+            st.lastCode = code; st.lastAt = Date.now();
+            if (navigator.vibrate) try { navigator.vibrate(50); } catch (e) {}
+            const r = prefix === 'issue' ? applyScanIssue(code) : applyScanStock(code);
+            flashFrame(r.ok);
+            hint.textContent = r.msg;
+          }
         }
       }
       if (camState === st && !st.stopped) st.raf = requestAnimationFrame(tick);
