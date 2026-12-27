@@ -56,6 +56,9 @@
   .tlog-item.err{border-color:#f3c4ca;background:#fff7f8}
   .tlog-item.err .ttext{color:#c21f33;font-weight:700}
   .tlog-item.pending .ttext{color:#9a9aa5}
+  /* затемнение камеры на «Приёмке», пока ждём ответ по предыдущему скану — чтобы не сканировать зря */
+  .scanbusy{display:none;position:absolute;inset:0;background:rgba(0,0,0,.6);color:#fff;font-weight:800;font-size:15px;align-items:center;justify-content:center;text-align:center;padding:16px;z-index:2}
+  .scanbusy.on{display:flex}
   .svcfilter{display:flex;gap:6px;margin-bottom:8px}
   .svcfilter button{flex:1;padding:8px;border-radius:10px;border:1px solid #e3d2ff;background:#fff;color:#7a5ba8;font-weight:700;font-size:13px}
   .svcfilter button.on{background:#a73afd;border-color:#a73afd;color:#fff}
@@ -204,7 +207,7 @@
     <div class="tacchead" id="tacchead">Сканируйте мешок или QR ячейки</div>
     <button class="scanbigbtn" id="scanopen-tacc" type="button"><span class="ic">📷</span> Сканировать</button>
     <div class="scanbox" id="scanbox-tacc">
-      <div class="scancam"><video id="scanvideo-tacc" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-tacc" type="button">🔦</button><button class="scanclose" id="scanclose-tacc" type="button">✕</button></div>
+      <div class="scancam"><video id="scanvideo-tacc" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-tacc" type="button">🔦</button><button class="scanclose" id="scanclose-tacc" type="button">✕</button><div class="scanbusy" id="scanbusy-tacc">⏳ Ждём ответ с компьютера…<br>не сканируйте</div></div>
       <div class="scanhint" id="scanhint-tacc"></div>
     </div>
     <div id="taccLog"></div>
@@ -885,9 +888,12 @@
   let taccCellOpen = false, taccCount = 0, taccBusy = false;
   function taccSetHead(){
     const h = document.getElementById('tacchead');
-    if (!h) return;
-    h.className = 'tacchead' + (taccCellOpen ? ' open' : '');
-    h.textContent = taccCellOpen ? ('Ячейка открыта — принято: ' + taccCount) : 'Сканируйте мешок или QR ячейки';
+    if (h) {
+      h.className = 'tacchead' + (taccCellOpen ? ' open' : '');
+      h.textContent = taccCellOpen ? ('Ячейка открыта — принято: ' + taccCount) : 'Сканируйте мешок или QR ячейки';
+    }
+    const ov = document.getElementById('scanbusy-tacc');
+    if (ov) ov.classList.toggle('on', taccBusy);
   }
   function taccAddLog(code, text, state){
     const el = document.getElementById('taccLog');
@@ -933,21 +939,21 @@
       row.querySelector('.ttext').textContent = 'Нет ответа с компьютера за 75 секунд — проверьте вручную';
       taccSetHead();
     } finally {
-      taccBusy = false; // что бы ни случилось — разрешаем следующий скан
+      taccBusy = false; taccSetHead(); // что бы ни случилось — разрешаем следующий скан и гасим затемнение камеры
     }
   }
   async function applyScanTacc(code){
-    taccBusy = true; // блокируем новые сканы, пока этот не получит ответ (см. pollTaccResult/finally)
+    taccBusy = true; taccSetHead(); // блокируем новые сканы и затемняем камеру, пока не получим ответ
     const row = taccAddLog(code, 'Отправляю…', 'pending');
     let pushed;
     try {
       pushed = await call('push', ['phone-to-desktop', { action: 'tzBag', code }]);
     } catch (err) {
-      taccBusy = false;
+      taccBusy = false; taccSetHead();
       if (row) { row.className = 'tlog-item err'; row.querySelector('.ttext').textContent = 'Не отправилось: ' + err.message; }
       return { ok: false, msg: 'Не отправилось: ' + err.message };
     }
-    if (row) pollTaccResult(pushed.id, row); else taccBusy = false;
+    if (row) pollTaccResult(pushed.id, row); else { taccBusy = false; taccSetHead(); }
     return { ok: true, msg: 'Отправлено, ждём ответ сайта…' };
   }
   wireScanner('tacc');
