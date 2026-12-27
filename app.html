@@ -836,7 +836,11 @@
         // снова, пока он не пропадёт из кадра хотя бы на несколько подряд кадров.
         let fire = false;
         if (prefix === 'tacc') {
-          if (code) {
+          // пока ждём ответ по предыдущему скану — новые вообще не отправляем, какой бы код
+          // ни был в кадре; один скан = один код на компьютер, именно это и попросили
+          if (taccBusy) {
+            if (code) hint.textContent = 'Ждём ответ по предыдущему скану — не сканируйте';
+          } else if (code) {
             if (code !== st.lastCode || st.missStreak >= 3) { fire = true; st.lastCode = code; }
             st.missStreak = 0;
           } else {
@@ -878,7 +882,7 @@
   // --- ПРИЁМКА TEZBER С ТЕЛЕФОНА: мешок → QR ячейки (открыть) → посылки → тот же QR (закрыть/сохранить) ---
   // Телефон не знает код ячейки и не решает, что это за скан — ровно как с обычным сканером-клавиатурой
   // на компьютере, это определяет компьютер (tbagPush), а телефон просто показывает его ответ.
-  let taccCellOpen = false, taccCount = 0;
+  let taccCellOpen = false, taccCount = 0, taccBusy = false;
   function taccSetHead(){
     const h = document.getElementById('tacchead');
     if (!h) return;
@@ -895,47 +899,55 @@
     while (el.children.length > 30) el.removeChild(el.lastChild);
     return row;
   }
+  // пока идёт этот блок — новые сканы на «Приёмке» не отправляются вообще (см. gate в tick()),
+  // так что код с сайта уходит ровно один раз и ждём именно его результат, а не шлём ещё
   async function pollTaccResult(id, row){
-    const started = Date.now();
-    let said = false;
-    while (Date.now() - started < 75000) {
-      await new Promise((r) => setTimeout(r, 700));
-      // компьютер обрабатывает сканы по одному — если прилетело несколько подряд, ответ может
-      // прийти не сразу; показываем, что это нормально, чтобы не казалось, что ничего не произошло
-      if (!said && Date.now() - started > 4000) { said = true; const t = row.querySelector('.ttext'); if (t) t.textContent = 'Сайт обрабатывает, может занять до минуты — не сканируйте повторно'; }
-      let j;
-      try { j = await call('queueGet', [id]); } catch (err) { continue; }
-      const st = j && j.row && j.row.status;
-      if (!st || st === 'pending') continue;
-      const result = (j.row.result || '').trim();
-      const ok = st === 'done';
-      row.className = 'tlog-item ' + (ok ? 'ok' : 'err');
-      row.querySelector('.ttext').textContent = result || (ok ? 'Готово' : 'Ошибка');
-      if (ok) {
-        if (/ячейка открыта/i.test(result)) { taccCellOpen = true; taccCount = 0; }
-        else if (/ячейка (сохранена|закрыта)/i.test(result)) { taccCellOpen = false; }
-        const m = result.match(/принято:?\s*(\d+)/i);
-        if (m) taccCount = parseInt(m[1], 10);
-        playSuccessSound();
-        if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (e) {}
-      } else if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
+    try {
+      const started = Date.now();
+      let said = false;
+      while (Date.now() - started < 75000) {
+        await new Promise((r) => setTimeout(r, 700));
+        // компьютер обрабатывает сканы по одному — если прилетело несколько подряд, ответ может
+        // прийти не сразу; показываем, что это нормально, чтобы не казалось, что ничего не произошло
+        if (!said && Date.now() - started > 4000) { said = true; const t = row.querySelector('.ttext'); if (t) t.textContent = 'Сайт обрабатывает, может занять до минуты…'; }
+        let j;
+        try { j = await call('queueGet', [id]); } catch (err) { continue; }
+        const st = j && j.row && j.row.status;
+        if (!st || st === 'pending') continue;
+        const result = (j.row.result || '').trim();
+        const ok = st === 'done';
+        row.className = 'tlog-item ' + (ok ? 'ok' : 'err');
+        row.querySelector('.ttext').textContent = result || (ok ? 'Готово' : 'Ошибка');
+        if (ok) {
+          if (/ячейка открыта/i.test(result)) { taccCellOpen = true; taccCount = 0; }
+          else if (/ячейка (сохранена|закрыта)/i.test(result)) { taccCellOpen = false; }
+          const m = result.match(/принято:?\s*(\d+)/i);
+          if (m) taccCount = parseInt(m[1], 10);
+          playSuccessSound();
+          if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (e) {}
+        } else if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
+        taccSetHead();
+        return;
+      }
+      row.className = 'tlog-item err';
+      row.querySelector('.ttext').textContent = 'Нет ответа с компьютера за 75 секунд — проверьте вручную';
       taccSetHead();
-      return;
+    } finally {
+      taccBusy = false; // что бы ни случилось — разрешаем следующий скан
     }
-    row.className = 'tlog-item err';
-    row.querySelector('.ttext').textContent = 'Нет ответа с компьютера за 75 секунд — проверьте вручную';
-    taccSetHead();
   }
   async function applyScanTacc(code){
+    taccBusy = true; // блокируем новые сканы, пока этот не получит ответ (см. pollTaccResult/finally)
     const row = taccAddLog(code, 'Отправляю…', 'pending');
     let pushed;
     try {
       pushed = await call('push', ['phone-to-desktop', { action: 'tzBag', code }]);
     } catch (err) {
+      taccBusy = false;
       if (row) { row.className = 'tlog-item err'; row.querySelector('.ttext').textContent = 'Не отправилось: ' + err.message; }
       return { ok: false, msg: 'Не отправилось: ' + err.message };
     }
-    if (row) pollTaccResult(pushed.id, row);
+    if (row) pollTaccResult(pushed.id, row); else taccBusy = false;
     return { ok: true, msg: 'Отправлено, ждём ответ сайта…' };
   }
   wireScanner('tacc');
