@@ -767,7 +767,7 @@
     const openBtn = document.getElementById('scanopen-'+prefix);
     if (openBtn) openBtn.classList.add('on');
     hint.textContent = 'Открываю камеру…';
-    const st = { prefix, raf:null, stopped:false, lastCode:'', lastAt:0 };
+    const st = { prefix, raf:null, stopped:false, lastCode:'', lastAt:0, missStreak:0 };
     camState = st;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       hint.textContent = 'Камера недоступна в этом браузере';
@@ -829,8 +829,25 @@
         code = await decodeRect(Math.round((vw - cw) / 2), Math.round((vh - ch) / 2), cw, ch);
         if (!code) code = await decodeRect(0, 0, vw, vh);
         if (camState !== st || st.stopped) return; // пока ждали — экран могли закрыть
-        if (code && (code !== st.lastCode || Date.now() - st.lastAt > 2500)) {
-          st.lastCode = code; st.lastAt = Date.now();
+        // На «Приёмке» один и тот же QR часто остаётся в кадре (ячейка открыта/закрыта —
+        // не одноразовая отметка, а переключатель), и обычное окно в 2.5с всё равно даёт
+        // повторный скан, пока код не уйдёт из кадра — уберём код, он тут же откроет/закроет
+        // ячейку ещё раз, и так без остановки. Поэтому здесь: тот же код не засчитываем
+        // снова, пока он не пропадёт из кадра хотя бы на несколько подряд кадров.
+        let fire = false;
+        if (prefix === 'tacc') {
+          if (code) {
+            if (code !== st.lastCode || st.missStreak >= 3) { fire = true; st.lastCode = code; }
+            st.missStreak = 0;
+          } else {
+            st.missStreak++;
+            if (st.missStreak >= 3) st.lastCode = ''; // код точно ушёл из кадра
+          }
+        } else if (code && (code !== st.lastCode || Date.now() - st.lastAt > 2500)) {
+          fire = true; st.lastCode = code;
+        }
+        if (fire) {
+          st.lastAt = Date.now();
           if (navigator.vibrate) try { navigator.vibrate(50); } catch (e) {}
           const r = prefix === 'issue' ? applyScanIssue(code) : prefix === 'stock' ? applyScanStock(code) : await applyScanTacc(code);
           flashFrame(r.ok);
@@ -880,8 +897,12 @@
   }
   async function pollTaccResult(id, row){
     const started = Date.now();
-    while (Date.now() - started < 26000) {
+    let said = false;
+    while (Date.now() - started < 75000) {
       await new Promise((r) => setTimeout(r, 700));
+      // компьютер обрабатывает сканы по одному — если прилетело несколько подряд, ответ может
+      // прийти не сразу; показываем, что это нормально, чтобы не казалось, что ничего не произошло
+      if (!said && Date.now() - started > 4000) { said = true; const t = row.querySelector('.ttext'); if (t) t.textContent = 'Сайт обрабатывает, может занять до минуты — не сканируйте повторно'; }
       let j;
       try { j = await call('queueGet', [id]); } catch (err) { continue; }
       const st = j && j.row && j.row.status;
@@ -902,7 +923,7 @@
       return;
     }
     row.className = 'tlog-item err';
-    row.querySelector('.ttext').textContent = 'Нет ответа с компьютера — проверьте вручную';
+    row.querySelector('.ttext').textContent = 'Нет ответа с компьютера за 75 секунд — проверьте вручную';
     taccSetHead();
   }
   async function applyScanTacc(code){
