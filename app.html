@@ -330,15 +330,34 @@
       const codes = Array.from(out.querySelectorAll('.isschk[data-sys="'+sys+'"]:checked')).map(c => c.dataset.code);
       if (!codes.length) { toast('Отметьте хотя бы одну посылку'); return; }
       b.disabled = true;
+      const origText = b.textContent;
+      b.textContent = 'Отправляю…';
       try {
-        await call('push', ['phone-to-desktop', { action:'issue', sys, codes, phone: phoneShown }]);
-        toast('Поставлено в очередь на выдачу (' + codes.length + '). Откроется на компьютере при следующей сверке.');
+        const res = await call('push', ['phone-to-desktop', { action:'issue', sys, codes, phone: phoneShown }]);
+        b.textContent = 'Компьютер ищет клиента…';
+        await pollIssueStatus(res.id, b, codes.length);
       } catch (err) {
         toast('Не отправилось: ' + err.message);
-      } finally {
-        b.disabled = false;
+        b.disabled = false; b.textContent = origText;
       }
     }));
+  }
+  // ждём, пока компьютер найдёт клиента и нажмёт «Выдать» сам — статус смотрим в той же
+  // очереди, куда положили запрос. На компьютере должна быть открыта панель ПВЗ.
+  async function pollIssueStatus(id, btn, n){
+    const until = Date.now() + 4 * 60000;
+    while (Date.now() < until) {
+      await new Promise(r => setTimeout(r, 2500));
+      let j;
+      try { j = await call('queueGet', [id]); } catch (e) { continue; }
+      const row = j && j.row;
+      if (!row) continue;
+      if (row.status === 'done') { toast('✓ Выдано (' + n + ')'); btn.textContent = '✓ Выдано'; setTimeout(() => renderIssue(), 1200); return; }
+      if (row.status === 'error') { toast('⚠ ' + (row.result || 'Ошибка выдачи') + ' — проверьте на компьютере'); btn.disabled = false; btn.textContent = 'Выдать ещё раз'; return; }
+      if (row.status === 'skipped') { toast('⚠ Компьютер не понял запрос — попробуйте снова'); btn.disabled = false; btn.textContent = 'Выдать ещё раз'; return; }
+    }
+    toast('Пока нет ответа с компьютера — убедитесь, что там открыта панель ПВЗ');
+    btn.disabled = false; btn.textContent = 'Выдать ещё раз';
   }
   document.getElementById('iq').addEventListener('input', renderIssue);
 
