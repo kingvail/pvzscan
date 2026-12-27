@@ -339,6 +339,7 @@
         toast('✓ Принято в выдачу (' + codes.length + ')');
         ALL = ALL.filter(r => !codes.includes(r.code));
         renderIssue();
+        stopScan('issue'); // выдача прошла — камера больше не нужна, закрываем сама
       } catch (err) {
         toast('Не отправилось: ' + err.message);
         b.disabled = false;
