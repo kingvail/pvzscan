@@ -585,18 +585,14 @@
   function getZxReader(){
     if (zxReader || !window.ZXing) return zxReader;
     const hints = new Map();
+    // только QR и обычные линейные штрихкоды («палочками») — чем короче список форматов,
+    // тем быстрее каждая попытка распознать кадр; квадратные/точечные коды (Data Matrix
+    // и т.п.) на наших этикетках не встречаются, их убрали
     hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
       ZXing.BarcodeFormat.QR_CODE,
       ZXing.BarcodeFormat.CODE_128,
       ZXing.BarcodeFormat.CODE_39,
-      ZXing.BarcodeFormat.CODE_93,
       ZXing.BarcodeFormat.EAN_13,
-      ZXing.BarcodeFormat.EAN_8,
-      ZXing.BarcodeFormat.CODABAR,
-      ZXing.BarcodeFormat.ITF,
-      ZXing.BarcodeFormat.UPC_A,
-      ZXing.BarcodeFormat.UPC_E,
-      ZXing.BarcodeFormat.DATA_MATRIX,
     ]);
     hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
     zxReader = new ZXing.BrowserMultiFormatReader(hints);
