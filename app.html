@@ -1,0 +1,638 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ПВЗ — с телефона</title>
+<style>
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html{touch-action:manipulation}
+  html,body{height:100%;overflow:hidden}
+  body{margin:0 auto;max-width:480px;font:15px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f1f1f5;color:#242424;display:flex;flex-direction:column}
+  nav{display:flex;background:#fff;border-bottom:1px solid #ececf1;flex:0 0 auto;position:sticky;top:0;z-index:5}
+  nav button{flex:1;border:0;border-bottom:3px solid transparent;background:none;padding:10px 2px 8px;font:inherit;color:#6b6b78;display:flex;flex-direction:column;align-items:center;gap:3px}
+  nav button .ic{font-size:23px;line-height:1}
+  nav button .lb{font-size:12px;font-weight:700}
+  nav button.on{color:#242424;border-color:#a73afd}
+  nav button.on .lb{color:#a73afd}
+  main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 10px 16px}
+  .screen{display:none}
+  .screen.on{display:block}
+  input{font-size:16px;padding:9px 10px;border-radius:10px;border:1px solid #d8d8e2;width:100%;background:#fff;color:#242424}
+  input:focus{outline:none;border-color:#a73afd;box-shadow:0 0 0 3px #a73afd22}
+  .searchrow{display:flex;gap:6px;margin-bottom:8px;align-items:center}
+  .searchrow input{flex:1;min-width:0}
+  .modebar.compact{display:flex;flex:0 0 auto;background:#f3e8ff;border:1px solid #e3d2ff;border-radius:10px;padding:2px}
+  .modebar.compact button{padding:7px 8px;border-radius:8px;border:0;background:none;color:#7a5ba8;font-weight:700;font-size:14px;line-height:1}
+  .modebar.compact button.on{background:#a73afd;color:#fff}
+  .iconbtn{flex:0 0 auto;width:36px;height:36px;border-radius:10px;border:1px solid #d8d8e2;background:#fff;font-size:15px}
+  .iconbtn.on{background:#a73afd;border-color:#a73afd}
+  .clearbtn{flex:0 0 auto;width:36px;height:36px;border-radius:10px;border:0;background:#ffeef0;color:#d6303f;font-size:15px;font-weight:700}
+  /* сканер — встроен прямо в страницу (не поверх, не отдельная вкладка), чтобы под ним
+     оставалась видна остальная информация */
+  .scanbox{display:none;border-radius:14px;background:#111;margin-bottom:8px;overflow:hidden}
+  .scanbox.on{display:block}
+  .scancam{position:relative;height:190px;background:#000}
+  .scancam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .scanframe{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:70%;height:62%;border:2.5px solid #a73afd;border-radius:14px;box-shadow:0 0 0 1000px rgba(0,0,0,.35)}
+  .scanclose{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;border:0;font-size:14px}
+  .scanhint{color:#fff;font-size:13px;padding:7px 10px;text-align:center;font-weight:600;background:#000}
+  .svcfilter{display:flex;gap:6px;margin-bottom:8px}
+  .svcfilter button{flex:1;padding:8px;border-radius:10px;border:1px solid #e3d2ff;background:#fff;color:#7a5ba8;font-weight:700;font-size:13px}
+  .svcfilter button.on{background:#a73afd;border-color:#a73afd;color:#fff}
+  .sumbar{display:flex;flex-direction:column;gap:5px;margin-bottom:9px}
+  .sumitem{font-size:13px;font-weight:700;padding:7px 10px;border-radius:10px;display:flex;justify-content:space-between}
+  .sumitem.kim{background:#f3e8ff;color:#7a1fd0}
+  .sumitem.tez{background:#e0f3f3;color:#008188}
+  .sect{font-size:11px;font-weight:700;color:#9a9aa5;margin:12px 0 5px;text-transform:uppercase;letter-spacing:.03em}
+  .card{background:#fff;border:1px solid #ececf1;border-radius:14px;padding:9px 11px;margin-top:6px}
+  .code{font-weight:700;font-size:14px}
+  .meta{color:#9a9aa5;font-size:12px;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .meta2{color:#45454f;font-size:14px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .shelf{color:#5b12a8;font-size:15px;font-weight:800;margin-top:3px}
+  .shelf b{background:#efe2ff;color:#5b12a8;border-radius:8px;padding:1px 8px;margin-left:1px}
+  .card.kim,.svc.kim,.listgroup.kim{background:#fffaf4;border:1.5px dashed #f6cfa3}
+  .card.tez,.svc.tez,.listgroup.tez{background:#f6fcfb;border:1.5px dashed #a9ddd6}
+  .card.stockcard{display:flex;align-items:center;gap:10px}
+  .card.stockcard input[type=checkbox]{width:19px;height:19px;flex:0 0 auto;accent-color:#a73afd;order:2}
+  .card.stockcard .cardmain{flex:1;min-width:0;order:1}
+  .svc{background:#fff;border:1px solid #ececf1;border-radius:14px;padding:11px 12px;margin-top:9px}
+  .svc .cname{font-weight:700;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .svc .cphone{color:#45454f;font-size:15px;font-weight:600;margin-top:1px;letter-spacing:.2px}
+  .svc .cphone b,.meta2 b,.notehead .ph b{background:#a73afd;color:#fff;border-radius:8px;padding:1px 8px;margin-left:1px;font-weight:700}
+  .svc .head{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid #0001}
+  .chip{display:inline-block;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:700;color:#9a4d0a;background:#fde3c6}
+  .chip.tez{color:#0b6b63;background:#d2eeea}
+  .svc .ph{font-size:12px;color:#9a9aa5}
+  .svc .countrow{display:flex;justify-content:space-between;align-items:baseline;margin-top:5px}
+  .svc .countrow .n{font-size:20px;font-weight:800}
+  .svc .countrow .n small{font-size:12px;font-weight:600;color:#6b6b78}
+  .plist{margin-top:7px}
+  .pitem{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:8px 10px;margin-top:5px}
+  .pitem input[type=checkbox]{width:19px;height:19px;flex:0 0 auto;accent-color:#a73afd;order:2}
+  .pitem .main{flex:1;min-width:0;display:flex;align-items:center;gap:7px;flex-wrap:wrap;order:1}
+  .selall{display:flex;align-items:center;gap:6px;font-size:13px;color:#6b6b78;font-weight:600}
+  .selall input{width:16px;height:16px;accent-color:#a73afd}
+  .issuerow{display:flex;align-items:center;gap:8px;margin-top:9px}
+  .bigbtn{flex:1;padding:13px;border-radius:13px;border:0;color:#fff;font-weight:700;font-size:15px;background:#a73afd}
+  .empty{color:#9a9aa5;text-align:center;margin-top:28px;font-size:14px}
+  #upd{font-size:11px;color:#9a9aa5;text-align:right;margin-top:12px}
+  .newnote{background:#fff;border:1px solid #ececf1;border-radius:14px;padding:11px;margin-bottom:9px}
+  .nnhead{font-weight:700;font-size:14px;color:#7a1fd0}
+  .nnhead .ncount{font-weight:600;color:#9a9aa5;font-size:12px;margin-left:6px}
+  .nnrow2{display:flex;gap:7px;margin:8px 0 7px}
+  .nnrow2 input{flex:1;min-width:0}
+  .nnrow1{display:flex;gap:7px}
+  .nnrow1 input{flex:1;min-width:0}
+  .nnrow1 .bigbtn{flex:0 0 auto;padding:11px 18px}
+  .nitem{background:#fff;border:1px solid #ececf1;border-radius:14px;padding:9px 11px;margin-top:6px}
+  .nitem.editing{border-color:#a73afd}
+  .nitem .nhead{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .nitem .ndate{font-size:12px;color:#9a9aa5;flex:0 0 auto}
+  .nitem .ncode{font-weight:700;font-size:13px;color:#242424;background:#f3e8ff;padding:2px 8px;border-radius:8px}
+  .nitem .ntag{font-size:12px;font-weight:700;color:#9a4d0a;background:#fde3c6;padding:2px 8px;border-radius:8px;font-style:normal}
+  .nitem .nspacer{flex:1}
+  .nitem .nicon{border:0;background:#f3e8ff;color:#7a1fd0;width:30px;height:30px;border-radius:9px;font-size:14px;flex:0 0 auto}
+  .nitem .nicon.del{background:#ffeef0;color:#d6303f}
+  .nitem .ntext{font-size:14px;color:#242424;margin-top:6px;word-break:break-word}
+  .nitem .nsub{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:13px;color:#45454f;flex-wrap:wrap}
+  .nitem .ncp{border:0;background:none;color:#7a1fd0;font-size:13px;padding:0 2px}
+  .nitem .neditrow{display:flex;flex-direction:column;gap:7px;margin-top:7px}
+  .nitem .neditrow input{width:100%}
+  .nitem .neditbtns{display:flex;gap:7px}
+  .stockaction{position:sticky;bottom:-16px;margin:12px -10px -16px;padding:8px 10px calc(8px + 16px);display:flex;gap:8px;background:#fff;border-top:1px solid #ececf1;box-shadow:0 -3px 10px #0001}
+  .stockaction .listbtn{flex:0 0 auto;background:#f3e8ff;color:#7a1fd0;border:1px solid #e3d2ff;border-radius:10px;padding:0 12px;font-weight:700;font-size:13px}
+  .stockaction .sendbtn{flex:1;background:#a73afd;color:#fff;border:0;border-radius:13px;font-weight:700;font-size:15px;padding:12px 6px}
+  .stockaction .sendbtn:disabled{background:#e3d2ff}
+  .toast{position:fixed;left:10px;right:10px;bottom:14px;background:#242424;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;text-align:center;z-index:99;display:none}
+  mark.snm{font:inherit!important;background:#efe2ff!important;color:#5b12a8!important;border-radius:8px;padding:0 6px!important;margin:0 -2px}
+  .modalbg{display:none;position:fixed;inset:0;background:#00000066;z-index:60;align-items:flex-end;justify-content:center}
+  .modalbg.on{display:flex}
+  .modalsheet{background:#f1f1f5;width:100%;max-width:480px;max-height:84vh;border-radius:18px 18px 0 0;display:flex;flex-direction:column;overflow:hidden}
+  .modalhead{display:flex;justify-content:space-between;align-items:center;padding:13px 14px;background:#fff;border-bottom:1px solid #ececf1;flex:0 0 auto}
+  .modalhead h3{margin:0;font-size:16px}
+  .modalclose{border:0;background:#f3e8ff;color:#7a1fd0;width:34px;height:34px;border-radius:10px;font-size:16px;font-weight:700}
+  .modalbody{overflow-y:auto;padding:10px 10px 18px;flex:1}
+  .lgrow{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;padding-top:8px;border-top:1px solid #0001}
+  .lgrow:first-child{margin-top:0;padding-top:0;border-top:0}
+  .lgcnt{font-size:13px;font-weight:700;color:#45454f}
+  .litem{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:13px;color:#45454f;background:#fff;border-radius:10px;padding:6px 9px;margin-top:5px}
+  .litem .lcode{font-weight:700;color:#242424}
+  #setup{position:fixed;inset:0;background:#f1f1f5;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;z-index:80}
+  #setup.off{display:none}
+</style></head>
+<body>
+<div id="setup">
+  <div>
+    <div style="font-weight:800;font-size:17px;margin-bottom:8px">Нет ссылки на мост</div>
+    <div style="color:#6b6b78;font-size:14px">Откройте эту страницу по ссылке из меню на компьютере:<br>«Мост с телефоном: получить ссылку/QR»</div>
+  </div>
+</div>
+<nav>
+  <button class="on" data-s="scr-issue" type="button"><span class="ic">📤</span><span class="lb">Выдача</span></button>
+  <button data-s="scr-stock" type="button"><span class="ic">📦</span><span class="lb">Склад</span></button>
+  <button data-s="scr-notes" type="button"><span class="ic">📝</span><span class="lb">Заметки</span></button>
+</nav>
+<main>
+  <section class="screen on" id="scr-issue">
+    <div class="scanbox" id="scanbox-issue">
+      <div class="scancam"><video id="scanvideo-issue" playsinline muted autoplay></video><div class="scanframe"></div><button class="scanclose" id="scanclose-issue" type="button">✕</button></div>
+      <div class="scanhint" id="scanhint-issue"></div>
+    </div>
+    <div class="searchrow">
+      <div class="modebar compact" id="modebar-issue">
+        <button class="on" data-m="phone" type="button">📞</button>
+        <button data-m="track" type="button">🔤</button>
+      </div>
+      <input id="iq" inputmode="numeric" pattern="[0-9]*" placeholder="номер телефона" autocomplete="off">
+      <button class="iconbtn" id="scanopen-issue" type="button" title="Сканировать">📷</button>
+      <button class="clearbtn" data-for="iq" type="button" title="Очистить">✕</button>
+    </div>
+    <div id="issueOut"><div class="empty">Введите номер телефона клиента</div></div>
+  </section>
+
+  <section class="screen" id="scr-stock">
+    <div class="svcfilter" id="svcfilter">
+      <button class="on" data-f="all" type="button">Все</button>
+      <button data-f="kim" type="button">Kimigo</button>
+      <button data-f="tez" type="button">Tezber</button>
+    </div>
+    <div class="scanbox" id="scanbox-stock">
+      <div class="scancam"><video id="scanvideo-stock" playsinline muted autoplay></video><div class="scanframe"></div><button class="scanclose" id="scanclose-stock" type="button">✕</button></div>
+      <div class="scanhint" id="scanhint-stock"></div>
+    </div>
+    <div class="searchrow">
+      <div class="modebar compact" id="modebar-stock">
+        <button class="on" data-m="phone" type="button">📞</button>
+        <button data-m="track" type="button">🔤</button>
+      </div>
+      <input id="sq" inputmode="numeric" pattern="[0-9]*" placeholder="номер телефона" autocomplete="off">
+      <button class="iconbtn" id="scanopen-stock" type="button" title="Сканировать">📷</button>
+      <button class="clearbtn" data-for="sq" type="button" title="Очистить">✕</button>
+    </div>
+    <div class="sumbar" id="sumbar"></div>
+    <div id="stockOut"></div>
+    <div class="stockaction">
+      <button class="listbtn" type="button">📋 Список (<span id="stockcount">0</span>)</button>
+      <button class="sendbtn" id="stocksend" type="button" disabled>Отправить на выдачу (<span id="stockcount2">0</span>) →</button>
+    </div>
+  </section>
+
+  <section class="screen" id="scr-notes">
+    <div class="newnote">
+      <div class="nnhead">Новое примечание<span class="ncount" id="ncount"></span></div>
+      <div class="nnrow2">
+        <input id="nTrack" type="text" placeholder="Трек посылки (можно пусто)" autocomplete="off">
+        <input id="nPhone" inputmode="numeric" placeholder="Телефон (можно пусто)" autocomplete="off">
+      </div>
+      <div class="nnrow1">
+        <input id="nText" type="text" placeholder="Текст примечания… Enter — добавить" autocomplete="off">
+        <button class="bigbtn" id="nAdd" type="button">Добавить</button>
+      </div>
+    </div>
+    <div class="searchrow">
+      <input id="nq" type="text" placeholder="Поиск по коду, телефону или тексту" autocomplete="off">
+      <button class="clearbtn" data-for="nq" type="button" title="Очистить">✕</button>
+    </div>
+    <div id="notesOut"></div>
+  </section>
+</main>
+<div class="modalbg" id="listModal">
+  <div class="modalsheet">
+    <div class="modalhead"><h3>Отмеченные посылки</h3><button class="modalclose" id="listModalClose" type="button">✕</button></div>
+    <div class="modalbody" id="listModalBody"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const BASE = params.get('base') || '';
+  const KEY = params.get('key') || '';
+  if (!BASE || !KEY) { document.getElementById('setup').classList.remove('off'); }
+  else { document.getElementById('setup').classList.add('off'); }
+  let ALL = [];
+
+  async function call(fn, args){
+    let r;
+    try {
+      r = await fetch(BASE, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({fn, args: args||[], key: KEY}) });
+    } catch (err) {
+      throw new Error('нет связи с сервером');
+    }
+    if (!r.ok) throw new Error('сервер ответил ошибкой ' + r.status);
+    let j;
+    try { j = await r.json(); } catch (err) { throw new Error('сервер прислал непонятный ответ'); }
+    if (j && j.ok === false) throw new Error(j.error || 'ошибка на сервере');
+    return j;
+  }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+  // та же логика определения фамилии, что и в компьютерном скрипте (surnameIdx/FIRST/SURN) —
+  // чтобы подсветка на телефоне и на компьютере совпадала, а не просто «последнее слово»
+  const FIRST = new Set('aibek arman ernar kanat kuanish nurlan yerlan абай абылай адам адиль ажар аида айбек айгерим айгуль айдана айдар айдос айжан айко айнур айсана айсулу айым акмарал александр алексей алена алибек алина алихан алия алмас алмат алтай альбина алёна амина амир анара анастасия андрей анель анна антон арай арайлым арман арсен артем артём ару аружан асель асем асемгуль асия аслан асхат асылбек ахмет бакыт балжан бауыржан бахыт баян бекжан бекзат берик болат ботагоз вадим валентина вера виктор виктория владимир газиза галина галым гаухар гульжан гульмира гульнар гульнара дана дания данияр дархан дарья дастан даулет даурен денис диана диас дильназ динара динмухамед дмитрий досжан думан евгений екатерина елена ерасыл ербол ержан ерик еркебулан ерлан ермек жазира жанар жандос жанибек жанна жансая жасулан жибек жомарт зарина зере иван игорь илья ильяс индира инкар ирина исламбек кайрат калерия камила канат карина кирилл константин корлан кристина ксения куаныш куат лариса лаура людмила ляззат мадина максим малика марат маргарита маржан марина мария мейрам меруерт мира мирас михаил мунира мурат надежда назерке назым наргиз наталья наталия никита николай нуржан нурлан нурсултан нурсулу оксана олег олеся олжас ольга оля павел перизат полина райхан рамазан роза роман руслан рустем сабина салтанат самал сания сауле саят светлана сергей сержан серик софия станислав сымбат талгат татьяна темирлан тимур толганай томирис улан улжан умит фатима шолпан эльмира юлия юрий яна ярослав ғалым ұлан'.split(' '));
+  const PATR = /(вич|вна|ична|улы|ұлы|уулу|кызы|қызы|оглы|vich|vna|uly|kyzy)$/i;
+  const SURN = /(ов|ова|ев|ева|ёв|ёва|ский|ская|цкий|цкая|енко|ук|юк|ян|янц|дзе|швили|ov|ova|ev|eva|enko|yan|sky|skiy|skaya)$/i;
+  const SURN2 = /(ин|ина|ын|ына|in|ina|yn|yna)$/i;
+  function surnameIdx(t){
+    const w = String(t||'').trim().split(/\s+/).filter(Boolean);
+    if (w.length < 2) return w.length ? 0 : -1;
+    const ok = (x, re) => re.test(x) && !PATR.test(x) && x.length > 3;
+    let i = w.findIndex(x => ok(x, SURN));
+    const fn = x => FIRST.has(x.toLowerCase());
+    if (i < 0 && fn(w[0])) i = w.findIndex((x,k) => k>0 && !fn(x) && !PATR.test(x));
+    if (i < 0 && !fn(w[0]) && !ok(w[0], SURN2)) { const j = w.findIndex((x,k) => k>0 && ok(x, SURN2)); if (j>0) i = j; }
+    return i < 0 ? 0 : i;
+  }
+  function fmtName(name){
+    const s = String(name||'').trim();
+    if (!s) return '—';
+    const w = s.split(/\s+/), i = surnameIdx(s);
+    return w.map((x,k) => k===i ? '<mark class="snm">'+esc(x)+'</mark>' : esc(x)).join(' ');
+  }
+  function fmtPhone(phone){
+    const s = String(phone||'').trim();
+    if (!s) return '—';
+    if (s.length <= 2) return '<b>' + esc(s) + '</b>';
+    return esc(s.slice(0, -2)) + '<b>' + esc(s.slice(-2)) + '</b>';
+  }
+  function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>{t.style.display='none';},2600); }
+
+  // навигация по нижним/верхним вкладкам
+  document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('nav button').forEach(x => x.classList.remove('on'));
+    document.querySelectorAll('.screen').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    document.getElementById(b.dataset.s).classList.add('on');
+    if (b.dataset.s === 'scr-notes') loadNotes();
+    // уходим со склада/выдачи — гасим камеру, если она была включена там
+    if (camState && camState.prefix !== (b.dataset.s === 'scr-issue' ? 'issue' : b.dataset.s === 'scr-stock' ? 'stock' : null)) stopScan(camState.prefix);
+  }));
+
+  function wireModebar(barEl, inputEl){
+    barEl.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      barEl.querySelectorAll('button').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+      const track = b.dataset.m === 'track';
+      inputEl.setAttribute('inputmode', track ? 'text' : 'numeric');
+      inputEl.placeholder = track ? 'трек-номер или код' : 'номер телефона';
+      inputEl.dataset.mode = b.dataset.m;
+    }));
+  }
+  wireModebar(document.getElementById('modebar-issue'), document.getElementById('iq'));
+  wireModebar(document.getElementById('modebar-stock'), document.getElementById('sq'));
+
+  document.querySelectorAll('.clearbtn').forEach(btn => btn.addEventListener('click', () => {
+    const inp = document.getElementById(btn.dataset.for);
+    if (inp) { inp.value=''; inp.dispatchEvent(new Event('input')); inp.blur(); }
+  }));
+
+  // --- ВЫДАЧА: карточки по сервисам как на компьютере ---
+  function renderIssue(){
+    const q = document.getElementById('iq').value.trim().toLowerCase();
+    const mode = document.getElementById('iq').dataset.mode || 'phone';
+    const out = document.getElementById('issueOut');
+    if (!q) { out.innerHTML = '<div class="empty">Введите номер телефона клиента</div>'; return; }
+    const field = mode === 'phone' ? (r => r.phone) : (r => r.code + ' ' + (r.track||''));
+    const found = ALL.filter(r => String(field(r)||'').toLowerCase().includes(q));
+    if (!found.length) { out.innerHTML = '<div class="empty">Ничего не найдено</div>'; return; }
+    const name = found[0].name || '—', phoneShown = found[0].phone || q;
+    let html = '';
+    ['kim','tez'].forEach(sys => {
+      const items = found.filter(r => (sys==='tez') === (r.sys==='tez'));
+      if (!items.length) return;
+      const label = sys==='kim' ? 'Kimigo' : 'Tezber';
+      html += '<div class="svc '+sys+'"><div class="cname">'+fmtName(name)+'</div><div class="cphone">'+fmtPhone(phoneShown)+'</div>';
+      html += '<div class="head"><span class="chip'+(sys==='tez'?' tez':'')+'">'+label+'</span></div>';
+      html += '<div class="countrow"><div class="n">'+items.length+' <small>посылка(и) к выдаче</small></div><label class="selall"><input type="checkbox" class="selallchk" data-sys="'+sys+'">Все</label></div><div class="plist">';
+      items.forEach(r => { html += '<div class="pitem"><input type="checkbox" class="isschk" data-code="'+esc(r.code)+'" data-sys="'+sys+'"><div class="main"><span class="code">'+esc(r.code)+'</span><span class="meta">полка '+esc(r.shelf||'—')+'</span></div></div>'; });
+      html += '</div><div class="issuerow"><button class="bigbtn issuebtn" data-sys="'+sys+'" type="button">Выдать в '+label+' (0)</button></div></div>';
+    });
+    out.innerHTML = html;
+    function syncIssueBtn(sys){
+      const label = sys==='kim' ? 'Kimigo' : 'Tezber';
+      const n = out.querySelectorAll('.isschk[data-sys="'+sys+'"]:checked').length;
+      const b = out.querySelector('.issuebtn[data-sys="'+sys+'"]');
+      if (b) b.textContent = 'Выдать в '+label+' ('+n+')';
+    }
+    out.querySelectorAll('.selallchk').forEach(sa => sa.addEventListener('change', () => {
+      out.querySelectorAll('.isschk[data-sys="'+sa.dataset.sys+'"]').forEach(c => c.checked = sa.checked);
+      syncIssueBtn(sa.dataset.sys);
+    }));
+    out.querySelectorAll('.isschk').forEach(c => c.addEventListener('change', () => syncIssueBtn(c.dataset.sys)));
+    out.querySelectorAll('.issuebtn').forEach(b => b.addEventListener('click', async () => {
+      const sys = b.dataset.sys;
+      const codes = Array.from(out.querySelectorAll('.isschk[data-sys="'+sys+'"]:checked')).map(c => c.dataset.code);
+      if (!codes.length) { toast('Отметьте хотя бы одну посылку'); return; }
+      b.disabled = true;
+      try {
+        await call('push', ['phone-to-desktop', { action:'issue', sys, codes, phone: phoneShown }]);
+        toast('Поставлено в очередь на выдачу (' + codes.length + '). Откроется на компьютере при следующей сверке.');
+      } catch (err) {
+        toast('Не отправилось: ' + err.message);
+      } finally {
+        b.disabled = false;
+      }
+    }));
+  }
+  document.getElementById('iq').addEventListener('input', renderIssue);
+  document.getElementById('iq').addEventListener('keydown', e => { if (e.key==='Enter') { e.preventDefault(); renderIssue(); document.getElementById('iq').blur(); } });
+
+  // --- СКЛАД: фильтр по сервису + поиск + выбор + отправка на выдачу ---
+  let svcF = 'all';
+  function renderStock(){
+    const q = document.getElementById('sq').value.trim().toLowerCase();
+    const mode = document.getElementById('sq').dataset.mode || 'phone';
+    const field = mode === 'phone' ? (r => r.phone) : (r => r.code + ' ' + (r.track||''));
+    let list = ALL.filter(r => !q || String(field(r)||'').toLowerCase().includes(q));
+    if (svcF !== 'all') list = list.filter(r => (svcF==='tez') === (r.sys==='tez'));
+    const kimAll = ALL.filter(r=>r.sys!=='tez').length, tezAll = ALL.filter(r=>r.sys==='tez').length;
+    document.getElementById('sumbar').innerHTML =
+      (svcF!=='tez' ? '<div class="sumitem kim"><span>Kimigo</span><span>в складе '+kimAll+'</span></div>' : '') +
+      (svcF!=='kim' ? '<div class="sumitem tez"><span>Tezber</span><span>в складе '+tezAll+'</span></div>' : '');
+    const out = document.getElementById('stockOut');
+    if (!list.length) { out.innerHTML = '<div class="empty">Ничего не найдено</div>'; updateStockCount(); return; }
+    const kim = list.filter(r => r.sys !== 'tez'), tez = list.filter(r => r.sys === 'tez');
+    let html = '';
+    if (kim.length) html += '<div class="sect">Kimigo</div>' + kim.slice(0,100).map(stockCard).join('');
+    if (tez.length) html += '<div class="sect">Tezber</div>' + tez.slice(0,100).map(stockCard).join('');
+    out.innerHTML = html;
+    out.querySelectorAll('.stockchk').forEach(chk => chk.addEventListener('change', updateStockCount));
+    updateStockCount();
+  }
+  function stockCard(r){
+    const sys = r.sys==='tez' ? 'tez' : 'kim';
+    return '<div class="card stockcard '+sys+'"><input type="checkbox" class="stockchk" data-code="'+esc(r.code)+'" data-sys="'+sys+'">' +
+      '<div class="cardmain"><span class="code">'+esc(r.code)+'</span>' +
+      '<div class="meta2">'+fmtName(r.name)+' · '+fmtPhone(r.phone)+'</div>' +
+      '<div class="shelf">полка <b>'+esc(r.shelf||'—')+'</b></div></div></div>';
+  }
+  function updateStockCount(){
+    const n = document.querySelectorAll('.stockchk:checked').length;
+    document.getElementById('stockcount').textContent = n;
+    document.getElementById('stockcount2').textContent = n;
+    document.getElementById('stocksend').disabled = n === 0;
+  }
+  document.getElementById('sq').addEventListener('input', renderStock);
+  document.getElementById('svcfilter').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    document.getElementById('svcfilter').querySelectorAll('button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on'); svcF = b.dataset.f; renderStock();
+  }));
+  document.getElementById('stocksend').addEventListener('click', async function(){
+    const checked = Array.from(document.querySelectorAll('.stockchk:checked'));
+    if (!checked.length) return;
+    const bySys = {};
+    checked.forEach(c => { (bySys[c.dataset.sys] = bySys[c.dataset.sys] || []).push(c.dataset.code); });
+    this.disabled = true;
+    try {
+      for (const sys in bySys) await call('push', ['phone-to-desktop', { action:'issue', sys, codes: bySys[sys] }]);
+      toast('Поставлено в очередь на выдачу (' + checked.length + ').');
+      checked.forEach(c => c.checked = false);
+    } catch (err) {
+      toast('Не отправилось: ' + err.message);
+    } finally {
+      updateStockCount();
+    }
+  });
+
+  // --- «Список» — показывает, что сейчас отмечено на Складе, по клиентам ---
+  function fmtDate(d){
+    if (!d) return '—';
+    const t = new Date(d);
+    if (isNaN(t.getTime())) return String(d);
+    return t.toLocaleDateString('ru-RU') + ' ' + t.toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' });
+  }
+  function renderSelectedList(){
+    const body = document.getElementById('listModalBody');
+    const checked = Array.from(document.querySelectorAll('.stockchk:checked'));
+    if (!checked.length) { body.innerHTML = '<div class="empty">Ничего не отмечено</div>'; return; }
+    const rows = checked.map(c => ALL.find(r => r.code === c.dataset.code && (c.dataset.sys==='tez') === (r.sys==='tez'))).filter(Boolean);
+    const groups = {}, order = [];
+    rows.forEach(r => {
+      const sys = r.sys==='tez' ? 'tez' : 'kim', key = (r.phone||'—')+'|'+sys;
+      if (!groups[key]) { groups[key] = { phone:r.phone, name:r.name, sys, items:[] }; order.push(key); }
+      groups[key].items.push(r);
+    });
+    let html = '';
+    order.forEach(key => {
+      const g = groups[key];
+      const label = g.sys==='kim' ? 'Kimigo' : 'Tezber';
+      const totalForClient = ALL.filter(r => (r.phone||'—')===g.phone && (g.sys==='tez')===(r.sys==='tez')).length;
+      html += '<div class="listgroup card '+g.sys+'">';
+      html += '<div class="cname">'+fmtName(g.name)+'</div><div class="cphone">'+fmtPhone(g.phone)+'</div>';
+      html += '<div class="lgrow"><span class="chip'+(g.sys==='tez'?' tez':'')+'">'+label+'</span><span class="lgcnt">посылок '+totalForClient+' · отмечено '+g.items.length+'</span></div>';
+      g.items.forEach(r => {
+        html += '<div class="litem"><span class="lcode">'+esc(r.track || r.code)+'</span><span>полка '+esc(r.shelf||'—')+'</span><span>принято '+esc(fmtDate(r.added))+'</span></div>';
+      });
+      html += '</div>';
+    });
+    body.innerHTML = html;
+  }
+  document.querySelector('.stockaction .listbtn').addEventListener('click', () => {
+    renderSelectedList();
+    document.getElementById('listModal').classList.add('on');
+  });
+  document.getElementById('listModalClose').addEventListener('click', () => document.getElementById('listModal').classList.remove('on'));
+  document.getElementById('listModal').addEventListener('click', e => { if (e.target.id === 'listModal') e.currentTarget.classList.remove('on'); });
+
+  // --- ЗАМЕТКИ: журнал заметок, как на компьютере — список всех, с поиском,
+  // можно привязать к треку и/или телефону, а можно просто текст без привязки ---
+  let NOTES = [], notesEditId = null;
+  async function loadNotes(){
+    const out = document.getElementById('notesOut');
+    out.innerHTML = '<div class="empty">Загрузка…</div>';
+    try {
+      const j = await call('notesGet', ['']);
+      NOTES = j.rows || [];
+      renderNotesList();
+    } catch (err) {
+      out.innerHTML = '<div class="empty">Не загрузилось: '+esc(err.message)+'</div>';
+    }
+  }
+  function fmtDateTime(d){
+    if (!d) return '—';
+    const t = new Date(d);
+    if (isNaN(t.getTime())) return String(d);
+    return t.toLocaleDateString('ru-RU') + ' ' + t.toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' });
+  }
+  function renderNotesList(){
+    const out = document.getElementById('notesOut');
+    const q = document.getElementById('nq').value.trim().toLowerCase();
+    const qd = q.replace(/\D/g, '');
+    const rows = NOTES.filter(r => {
+      if (!q) return true;
+      return String(r.id||'').toLowerCase().includes(q) ||
+        (qd && String(r.phone||'').includes(qd)) ||
+        String(r.text||'').toLowerCase().includes(q) ||
+        String(r.name||'').toLowerCase().includes(q);
+    }).sort((a,b) => new Date(b.updated||0) - new Date(a.updated||0));
+    document.getElementById('ncount').textContent = NOTES.length ? NOTES.length + ' шт.' : '';
+    if (!rows.length) { out.innerHTML = '<div class="empty">'+(q ? 'Ничего не найдено' : 'Примечаний нет') + '</div>'; return; }
+    out.innerHTML = rows.map(noteRow).join('');
+    wireNoteRows();
+  }
+  function noteRow(r){
+    const free = /^NOTE-/.test(r.id || '');
+    if (notesEditId === r.id) {
+      return '<div class="nitem editing" data-id="'+esc(r.id)+'"><div class="neditrow">' +
+        '<input class="ne-text" type="text" placeholder="Текст примечания" value="'+esc(r.text||'')+'">' +
+        '<input class="ne-ph" inputmode="numeric" placeholder="Телефон (можно пусто)" value="'+esc(r.phone||'')+'">' +
+        '<div class="neditbtns"><button class="bigbtn ne-save" type="button">Сохранить</button><button class="iconbtn ne-cancel" type="button">✕</button></div>' +
+        '</div></div>';
+    }
+    return '<div class="nitem" data-id="'+esc(r.id)+'"><div class="nhead"><span class="ndate">'+esc(fmtDateTime(r.updated))+'</span>' +
+      (free ? '<span class="ntag">заметка</span>' : '<span class="ncode">'+esc(r.id)+'</span><button class="ncp" data-copy="'+esc(r.id)+'" title="Скопировать трек">📋</button>') +
+      '<span class="nspacer"></span>' +
+      '<button class="nicon ne-edit" type="button" title="Изменить">✎</button>' +
+      '<button class="nicon del ne-del" type="button" title="Удалить">🗑</button></div>' +
+      '<div class="ntext">'+esc(r.text||'')+'</div>' +
+      (r.phone ? '<div class="nsub">'+fmtPhone(r.phone)+' <button class="ncp" data-copy="'+esc(r.phone)+'" title="Скопировать телефон">📋</button>'+(r.name?' · '+esc(r.name):'')+'</div>' : (r.name ? '<div class="nsub">'+esc(r.name)+'</div>' : '')) +
+      '</div>';
+  }
+  function copyToClipboard(v){
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(() => toast('Скопировано'), () => toast('Не удалось скопировать'));
+  }
+  function wireNoteRows(){
+    document.querySelectorAll('#notesOut .ncp').forEach(b => b.addEventListener('click', () => copyToClipboard(b.dataset.copy)));
+    document.querySelectorAll('#notesOut .ne-edit').forEach(b => b.addEventListener('click', () => {
+      notesEditId = b.closest('.nitem').dataset.id; renderNotesList();
+    }));
+    document.querySelectorAll('#notesOut .ne-cancel').forEach(b => b.addEventListener('click', () => { notesEditId = null; renderNotesList(); }));
+    document.querySelectorAll('#notesOut .ne-save').forEach(b => b.addEventListener('click', async () => {
+      const item = b.closest('.nitem'), id = item.dataset.id;
+      const text = item.querySelector('.ne-text').value.trim();
+      const phone = item.querySelector('.ne-ph').value.trim();
+      if (!text) { toast('Текст пустой — чтобы убрать запись, нажмите 🗑'); return; }
+      try {
+        const r = NOTES.find(x => x.id === id);
+        await call('notesSave', [id, phone, (r && r.name) || '', text]);
+        notesEditId = null;
+        toast('Сохранено');
+        await loadNotes();
+      } catch (err) { toast('Не сохранилось: ' + err.message); }
+    }));
+    document.querySelectorAll('#notesOut .ne-del').forEach(b => b.addEventListener('click', async () => {
+      const id = b.closest('.nitem').dataset.id;
+      if (!confirm('Удалить эту запись?')) return;
+      try { await call('notesDel', [id]); toast('Удалено'); await loadNotes(); }
+      catch (err) { toast('Не удалилось: ' + err.message); }
+    }));
+  }
+  document.getElementById('nAdd').addEventListener('click', async () => {
+    const track = document.getElementById('nTrack').value.trim();
+    const phone = document.getElementById('nPhone').value.trim();
+    const text = document.getElementById('nText').value.trim();
+    if (!text) { toast('Введите текст примечания'); return; }
+    let name = '';
+    if (phone) { const hit = ALL.find(x => String(x.phone||'')===phone); if (hit) name = hit.name || ''; }
+    try {
+      await call('notesSave', [track, phone, name, text]);
+      document.getElementById('nTrack').value = '';
+      document.getElementById('nPhone').value = '';
+      document.getElementById('nText').value = '';
+      toast('Добавлено');
+      await loadNotes();
+    } catch (err) { toast('Не сохранилось: ' + err.message); }
+  });
+  document.getElementById('nText').addEventListener('keydown', e => { if (e.key==='Enter') { e.preventDefault(); document.getElementById('nAdd').click(); } });
+  document.getElementById('nq').addEventListener('input', renderNotesList);
+
+  // --- сканирование: камера встроена прямо в страницу (не поверх, не отдельная вкладка) —
+  // остальная информация (поиск, карточки) остаётся видна. Сначала пробуем родной
+  // BarcodeDetector (штрихкоды и QR), если браузер его не умеет — jsQR (только QR).
+  let camState = null;
+  async function stopScan(prefix){
+    if (!camState || camState.prefix !== prefix) return;
+    camState.stopped = true;
+    if (camState.raf) cancelAnimationFrame(camState.raf);
+    if (camState.stream) camState.stream.getTracks().forEach(t => t.stop());
+    const box = document.getElementById('scanbox-'+prefix);
+    if (box) box.classList.remove('on');
+    camState = null;
+  }
+  async function startScan(prefix, inputId, modebarId, renderFn){
+    if (camState) await stopScan(camState.prefix);
+    const box = document.getElementById('scanbox-'+prefix);
+    const hint = document.getElementById('scanhint-'+prefix);
+    const video = document.getElementById('scanvideo-'+prefix);
+    box.classList.add('on');
+    hint.textContent = 'Открываю камеру…';
+    const st = { prefix, stream:null, raf:null, detector:null, stopped:false, lastCode:'', lastAt:0 };
+    camState = st;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      hint.textContent = 'Камера недоступна в этом браузере';
+      return;
+    }
+    try {
+      st.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    } catch (err) {
+      hint.textContent = 'Нет доступа к камере: ' + (err && err.message ? err.message : err);
+      return;
+    }
+    if (camState !== st) { st.stream.getTracks().forEach(t => t.stop()); return; }
+    video.srcObject = st.stream;
+    await video.play().catch(() => {});
+    if (window.BarcodeDetector) {
+      try { const formats = await window.BarcodeDetector.getSupportedFormats(); st.detector = new window.BarcodeDetector({ formats: formats }); } catch (e) { st.detector = null; }
+    }
+    hint.textContent = st.detector ? 'Наведите камеру на штрихкод или QR' : 'Наведите камеру на QR-код';
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    async function tick(){
+      if (camState !== st || st.stopped) return;
+      if (video.readyState >= 2 && video.videoWidth) {
+        try {
+          let code = '';
+          if (st.detector) {
+            const codes = await st.detector.detect(video);
+            if (codes && codes.length) code = codes[0].rawValue;
+          } else if (window.jsQR) {
+            const w = video.videoWidth, h = video.videoHeight;
+            const sw = Math.min(w, 900), sh = Math.round(sw * h / w);
+            canvas.width = sw; canvas.height = sh;
+            ctx.drawImage(video, 0, 0, sw, sh);
+            const img = ctx.getImageData(0, 0, sw, sh);
+            const res = jsQR(img.data, sw, sh);
+            if (res && res.data) code = res.data;
+          }
+          if (code && (code !== st.lastCode || Date.now() - st.lastAt > 2500)) {
+            st.lastCode = code; st.lastAt = Date.now();
+            if (navigator.vibrate) try { navigator.vibrate(50); } catch (e) {}
+            document.getElementById(inputId).value = code;
+            const btn = document.querySelector('#' + modebarId + ' [data-m="track"]');
+            if (btn) btn.click();
+            renderFn();
+            hint.textContent = 'Найдено: ' + code;
+          }
+        } catch (e) { /* пропускаем кадр */ }
+      }
+      if (camState === st && !st.stopped) st.raf = requestAnimationFrame(tick);
+    }
+    tick();
+  }
+  function wireScanner(prefix, inputId, modebarId, renderFn){
+    const openBtn = document.getElementById('scanopen-' + prefix);
+    const closeBtn = document.getElementById('scanclose-' + prefix);
+    if (!openBtn) return;
+    openBtn.addEventListener('click', () => {
+      if (camState && camState.prefix === prefix) { stopScan(prefix); return; }
+      startScan(prefix, inputId, modebarId, renderFn);
+    });
+    if (closeBtn) closeBtn.addEventListener('click', () => stopScan(prefix));
+  }
+  wireScanner('issue', 'iq', 'modebar-issue', renderIssue);
+  wireScanner('stock', 'sq', 'modebar-stock', renderStock);
+  window.addEventListener('pagehide', () => { if (camState) stopScan(camState.prefix); });
+
+  async function loadStock(){
+    try {
+      const j = await call('getStock', []);
+      ALL = j.rows || [];
+      renderStock();
+    } catch (err) {
+      document.getElementById('issueOut').innerHTML = '<div class="empty">Не загрузилось: '+esc(err.message)+'<br><button class="iconbtn" id="retryload" type="button" style="width:auto;padding:0 14px;margin-top:8px">Повторить</button></div>';
+      document.getElementById('stockOut').innerHTML = '<div class="empty">Не загрузилось: '+esc(err.message)+'</div>';
+      const rb = document.getElementById('retryload');
+      if (rb) rb.addEventListener('click', loadStock);
+    }
+  }
+  if (BASE && KEY) loadStock();
+</script>
+</body></html>
