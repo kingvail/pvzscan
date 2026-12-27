@@ -240,10 +240,14 @@
 </div>
 <div class="toast" id="toast"></div>
 
+<!-- async: раньше эти два файла грузились блокирующе, и вся страница (кнопки, вкладки, Приёмка)
+     оставалась нерабочей, пока оба не скачаются — на телефоне без кэша (например, в обычной
+     вкладке Safari, а не с экрана «Домой») это ощущалось как «страница долго не отвечает».
+     Сканер и так уже готов ждать их в фоне (decodeRect проверяет готовность на каждом кадре). -->
 <!-- тот же движок, что у Kimigo (ZXing, скомпилированный в WebAssembly — быстрее и надёжнее на штрихкодах) -->
-<script src="https://cdn.jsdelivr.net/npm/zxing-wasm@2/dist/iife/reader/index.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/zxing-wasm@2/dist/iife/reader/index.js"></script>
 <!-- резервный вариант на JS, если по какой-то причине основной не загрузится -->
-<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.20.0/umd/index.min.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/@zxing/library@0.20.0/umd/index.min.js"></script>
 <script>
   const params = new URLSearchParams(location.search);
   const BASE = params.get('base') || '';
