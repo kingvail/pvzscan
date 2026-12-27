@@ -305,11 +305,13 @@
   }));
 
   // --- ВЫДАЧА: карточки по сервисам как на компьютере ---
+  const MIN_Q_LEN = 4; // не ищем, пока не введено хотя бы 4 символа — иначе на первых цифрах
+  // номера показывает кучу случайных совпадений; зато последние 4 цифры (номера или трека) уже находят нужное
   function renderIssue(){
     const q = document.getElementById('iq').value.trim().toLowerCase();
     const mode = document.getElementById('iq').dataset.mode || 'phone';
     const out = document.getElementById('issueOut');
-    if (!q) { out.innerHTML = '<div class="empty">Введите номер телефона клиента</div>'; return; }
+    if (q.length < MIN_Q_LEN) { out.innerHTML = '<div class="empty">Введите номер телефона клиента (или последние 4 цифры)</div>'; return; }
     const field = mode === 'phone' ? (r => r.phone) : (r => r.code + ' ' + (r.track||''));
     const found = ALL.filter(r => String(field(r)||'').toLowerCase().includes(q));
     if (!found.length) { out.innerHTML = '<div class="empty">Ничего не найдено</div>'; return; }
@@ -381,7 +383,10 @@
     const q = document.getElementById('sq').value.trim().toLowerCase();
     const mode = document.getElementById('sq').dataset.mode || 'phone';
     const field = mode === 'phone' ? (r => r.phone) : (r => r.code + ' ' + (r.track||''));
-    let list = ALL.filter(r => !q || String(field(r)||'').toLowerCase().includes(q));
+    // короткий огрызок номера/трека (1-3 символа) ещё не ищем — слишком много случайных совпадений;
+    // с 4 символов (например, последние 4 цифры) уже ищем по вхождению в любом месте строки
+    const qOk = q.length >= MIN_Q_LEN ? q : '';
+    let list = ALL.filter(r => !qOk || String(field(r)||'').toLowerCase().includes(qOk));
     if (svcF !== 'all') list = list.filter(r => (svcF==='tez') === (r.sys==='tez'));
     const kimAll = ALL.filter(r=>r.sys!=='tez').length, tezAll = ALL.filter(r=>r.sys==='tez').length;
     document.getElementById('sumbar').innerHTML =
