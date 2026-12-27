@@ -204,6 +204,9 @@
 </div>
 <div class="toast" id="toast"></div>
 
+<!-- тот же движок, что у Kimigo (ZXing, скомпилированный в WebAssembly — быстрее и надёжнее на штрихкодах) -->
+<script src="https://cdn.jsdelivr.net/npm/zxing-wasm@2/dist/iife/reader/index.js"></script>
+<!-- резервный вариант на JS, если по какой-то причине основной не загрузится -->
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.20.0/umd/index.min.js"></script>
 <script>
   const params = new URLSearchParams(location.search);
@@ -579,14 +582,23 @@
   // Камеру запрашиваем один раз за всё время, пока открыта страница — дальше просто
   // показываем/прячем уже полученный поток, без повторного запроса разрешения.
   let sharedStream = null, zxReader = null;
-  // TRY_HARDER — режим повышенной чувствительности (медленнее на кадр, но находит
-  // смазанные/мелкие/под углом коды) — отдаём каждому кадру больше времени throttle'ом ниже,
-  // а не частотой попыток. Формат перечисляем явно: и QR, и все штрихкоды с посылок.
+  // Основной движок — zxing-wasm (тот же, что у Kimigo: ZXing, скомпилированный в
+  // WebAssembly — заметно надёжнее на обычных штрихкодах, чем JS-версия). Скрипт грузится
+  // асинхронно, поэтому проверяем его готовность с небольшими повторами.
+  let wasmFn = null, wasmChecked = false;
+  function findWasmFn(){
+    if (wasmFn || wasmChecked) return wasmFn;
+    const ns = window.ZXingWASM || window.ZXingReader || null;
+    const fn = ns && (ns.readBarcodes || ns.readBarcodesFromImageData);
+    if (typeof fn === 'function') { wasmFn = fn.bind(ns); wasmChecked = true; }
+    return wasmFn;
+  }
+  const WASM_FORMATS = ['QRCode', 'Code128', 'Code39', 'Code93', 'EAN-13', 'EAN-8', 'Codabar', 'ITF'];
+  // Запасной JS-движок (@zxing/library) — на случай, если zxing-wasm не загрузился
+  // (нет сети на CDN, старая версия браузера и т.п.), чтобы сканер не переставал работать.
   function getZxReader(){
     if (zxReader || !window.ZXing) return zxReader;
     const hints = new Map();
-    // QR и линейные штрихкоды («палочками»); квадратные/точечные коды (Data Matrix и т.п.)
-    // на наших этикетках не встречаются, их не ищем — не тратим время каждого кадра
     hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
       ZXing.BarcodeFormat.QR_CODE,
       ZXing.BarcodeFormat.CODE_128,
@@ -655,37 +667,44 @@
     // кадра (там, где рамка-подсказка) — без привязки к размерам блока на экране, чтобы
     // не зависеть от раскладки страницы; если там не нашли — пробуем кадр целиком (на
     // случай, если код не попал ровно в центр).
-    function tryDecode(reader, sx, sy, sw, sh){
+    function grabCrop(sx, sy, sw, sh){
       canvas.width = Math.max(1, Math.round(sw)); canvas.height = Math.max(1, Math.round(sh));
       ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-      const res = reader.decodeFromCanvas(canvas);
-      return res && res.getText ? res.getText() : '';
+    }
+    async function decodeRect(sx, sy, sw, sh){
+      grabCrop(sx, sy, sw, sh);
+      const wasm = findWasmFn();
+      if (wasm) {
+        try {
+          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const results = await wasm(img, { tryHarder: true, formats: WASM_FORMATS });
+          if (results && results[0] && results[0].text) return results[0].text;
+          return '';
+        } catch (e) { /* проблема с wasm на этом кадре — пробуем резервный JS-движок ниже */ }
+      }
+      const reader = getZxReader();
+      if (!reader) return '';
+      try { const res = reader.decodeFromCanvas(canvas); return res && res.getText ? res.getText() : ''; }
+      catch (e) { return ''; }
     }
     let lastDecodeAt = 0;
-    function tick(){
+    async function tick(){
       if (camState !== st || st.stopped) return;
       const now = Date.now();
       if (video.readyState >= 2 && video.videoWidth && now - lastDecodeAt > 150) {
         lastDecodeAt = now;
-        const reader = getZxReader();
-        if (reader) {
-          const vw = video.videoWidth, vh = video.videoHeight;
-          let code = '';
-          try {
-            const cw = Math.round(vw * 0.62), ch = Math.round(vh * 0.72);
-            code = tryDecode(reader, Math.round((vw - cw) / 2), Math.round((vh - ch) / 2), cw, ch);
-          } catch (e) { /* не нашли в центре — пробуем весь кадр ниже */ }
-          if (!code) {
-            try { code = tryDecode(reader, 0, 0, vw, vh); }
-            catch (e) { /* не нашли нигде в этом кадре — обычное дело, пробуем в следующем */ }
-          }
-          if (code && (code !== st.lastCode || Date.now() - st.lastAt > 2500)) {
-            st.lastCode = code; st.lastAt = Date.now();
-            if (navigator.vibrate) try { navigator.vibrate(50); } catch (e) {}
-            const r = prefix === 'issue' ? applyScanIssue(code) : applyScanStock(code);
-            flashFrame(r.ok);
-            hint.textContent = r.msg;
-          }
+        const vw = video.videoWidth, vh = video.videoHeight;
+        let code = '';
+        const cw = Math.round(vw * 0.62), ch = Math.round(vh * 0.72);
+        code = await decodeRect(Math.round((vw - cw) / 2), Math.round((vh - ch) / 2), cw, ch);
+        if (!code) code = await decodeRect(0, 0, vw, vh);
+        if (camState !== st || st.stopped) return; // пока ждали — экран могли закрыть
+        if (code && (code !== st.lastCode || Date.now() - st.lastAt > 2500)) {
+          st.lastCode = code; st.lastAt = Date.now();
+          if (navigator.vibrate) try { navigator.vibrate(50); } catch (e) {}
+          const r = prefix === 'issue' ? applyScanIssue(code) : applyScanStock(code);
+          flashFrame(r.ok);
+          hint.textContent = r.msg;
         }
       }
       if (camState === st && !st.stopped) st.raf = requestAnimationFrame(tick);
