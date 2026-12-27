@@ -45,6 +45,17 @@
   .scantorch.show{display:block}
   .scantorch.on{background:#ffb84d;color:#3a2200}
   .scanhint{color:#fff;font-size:13px;padding:7px 10px;text-align:center;font-weight:600;background:#000}
+  /* Приёмка Tezber с телефона: заголовок-статус (открыта/закрыта ячейка) + журнал последних сканов */
+  .tacchead{background:#f3e8ff;color:#7a1fd0;border-radius:12px;padding:12px 14px;font-weight:800;font-size:15px;text-align:center;margin-bottom:10px}
+  .tacchead.open{background:#e6fbe9;color:#1d8a46}
+  .tlog-item{display:flex;justify-content:space-between;gap:8px;align-items:center;background:#fff;border:1px solid #ececf1;border-radius:11px;padding:9px 11px;margin-top:7px;font-size:13px}
+  .tlog-item .tcode{font-weight:700;flex:0 0 auto;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tlog-item .ttext{color:#6b6b78;text-align:right}
+  .tlog-item.ok{border-color:#bfead0}
+  .tlog-item.ok .ttext{color:#1d8a46;font-weight:700}
+  .tlog-item.err{border-color:#f3c4ca;background:#fff7f8}
+  .tlog-item.err .ttext{color:#c21f33;font-weight:700}
+  .tlog-item.pending .ttext{color:#9a9aa5}
   .svcfilter{display:flex;gap:6px;margin-bottom:8px}
   .svcfilter button{flex:1;padding:8px;border-radius:10px;border:1px solid #e3d2ff;background:#fff;color:#7a5ba8;font-weight:700;font-size:13px}
   .svcfilter button.on{background:#a73afd;border-color:#a73afd;color:#fff}
@@ -146,6 +157,7 @@
 <nav>
   <button class="on" data-s="scr-issue" type="button"><span class="ic">📤</span><span class="lb">Выдача</span></button>
   <button data-s="scr-stock" type="button"><span class="ic">📦</span><span class="lb">Склад</span></button>
+  <button data-s="scr-tacc" type="button"><span class="ic">📥</span><span class="lb">Приёмка</span></button>
   <button data-s="scr-notes" type="button"><span class="ic">📝</span><span class="lb">Заметки</span></button>
 </nav>
 <main>
@@ -186,6 +198,16 @@
       <button class="listbtn" type="button">📋 Список (<span id="stockcount">0</span>)</button>
       <button class="sendbtn" id="stocksend" type="button" disabled>Отправить на выдачу (<span id="stockcount2">0</span>) →</button>
     </div>
+  </section>
+
+  <section class="screen" id="scr-tacc">
+    <div class="tacchead" id="tacchead">Сканируйте мешок или QR ячейки</div>
+    <button class="scanbigbtn" id="scanopen-tacc" type="button"><span class="ic">📷</span> Сканировать</button>
+    <div class="scanbox" id="scanbox-tacc">
+      <div class="scancam"><video id="scanvideo-tacc" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-tacc" type="button">🔦</button><button class="scanclose" id="scanclose-tacc" type="button">✕</button></div>
+      <div class="scanhint" id="scanhint-tacc"></div>
+    </div>
+    <div id="taccLog"></div>
   </section>
 
   <section class="screen" id="scr-notes">
@@ -297,8 +319,9 @@
     b.classList.add('on');
     document.getElementById(b.dataset.s).classList.add('on');
     if (b.dataset.s === 'scr-notes') loadNotes();
-    // уходим со склада/выдачи — гасим камеру, если она была включена там
-    if (camState && camState.prefix !== (b.dataset.s === 'scr-issue' ? 'issue' : b.dataset.s === 'scr-stock' ? 'stock' : null)) stopScan(camState.prefix);
+    // уходим с другого экрана — гасим камеру, если она была включена там
+    const activePrefix = b.dataset.s === 'scr-issue' ? 'issue' : b.dataset.s === 'scr-stock' ? 'stock' : b.dataset.s === 'scr-tacc' ? 'tacc' : null;
+    if (camState && camState.prefix !== activePrefix) stopScan(camState.prefix);
   }));
 
   function wireModebar(barEl, inputEl){
@@ -809,7 +832,7 @@
         if (code && (code !== st.lastCode || Date.now() - st.lastAt > 2500)) {
           st.lastCode = code; st.lastAt = Date.now();
           if (navigator.vibrate) try { navigator.vibrate(50); } catch (e) {}
-          const r = prefix === 'issue' ? applyScanIssue(code) : applyScanStock(code);
+          const r = prefix === 'issue' ? applyScanIssue(code) : prefix === 'stock' ? applyScanStock(code) : await applyScanTacc(code);
           flashFrame(r.ok);
           hint.textContent = r.msg;
         }
@@ -834,6 +857,68 @@
     });
   }
   wireScanner('issue'); // на складе сканер убрали — там ищут по номеру/треку, а не сканируют
+
+  // --- ПРИЁМКА TEZBER С ТЕЛЕФОНА: мешок → QR ячейки (открыть) → посылки → тот же QR (закрыть/сохранить) ---
+  // Телефон не знает код ячейки и не решает, что это за скан — ровно как с обычным сканером-клавиатурой
+  // на компьютере, это определяет компьютер (tbagPush), а телефон просто показывает его ответ.
+  let taccCellOpen = false, taccCount = 0;
+  function taccSetHead(){
+    const h = document.getElementById('tacchead');
+    if (!h) return;
+    h.className = 'tacchead' + (taccCellOpen ? ' open' : '');
+    h.textContent = taccCellOpen ? ('Ячейка открыта — принято: ' + taccCount) : 'Сканируйте мешок или QR ячейки';
+  }
+  function taccAddLog(code, text, state){
+    const el = document.getElementById('taccLog');
+    if (!el) return null;
+    const row = document.createElement('div');
+    row.className = 'tlog-item ' + state;
+    row.innerHTML = '<span class="tcode">'+esc(code)+'</span><span class="ttext">'+esc(text)+'</span>';
+    el.prepend(row);
+    while (el.children.length > 30) el.removeChild(el.lastChild);
+    return row;
+  }
+  async function pollTaccResult(id, row){
+    const started = Date.now();
+    while (Date.now() - started < 26000) {
+      await new Promise((r) => setTimeout(r, 700));
+      let j;
+      try { j = await call('queueGet', [id]); } catch (err) { continue; }
+      const st = j && j.row && j.row.status;
+      if (!st || st === 'pending') continue;
+      const result = (j.row.result || '').trim();
+      const ok = st === 'done';
+      row.className = 'tlog-item ' + (ok ? 'ok' : 'err');
+      row.querySelector('.ttext').textContent = result || (ok ? 'Готово' : 'Ошибка');
+      if (ok) {
+        if (/ячейка открыта/i.test(result)) { taccCellOpen = true; taccCount = 0; }
+        else if (/ячейка (сохранена|закрыта)/i.test(result)) { taccCellOpen = false; }
+        const m = result.match(/принято:?\s*(\d+)/i);
+        if (m) taccCount = parseInt(m[1], 10);
+        playSuccessSound();
+        if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (e) {}
+      } else if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
+      taccSetHead();
+      return;
+    }
+    row.className = 'tlog-item err';
+    row.querySelector('.ttext').textContent = 'Нет ответа с компьютера — проверьте вручную';
+    taccSetHead();
+  }
+  async function applyScanTacc(code){
+    const row = taccAddLog(code, 'Отправляю…', 'pending');
+    let pushed;
+    try {
+      pushed = await call('push', ['phone-to-desktop', { action: 'tzBag', code }]);
+    } catch (err) {
+      if (row) { row.className = 'tlog-item err'; row.querySelector('.ttext').textContent = 'Не отправилось: ' + err.message; }
+      return { ok: false, msg: 'Не отправилось: ' + err.message };
+    }
+    if (row) pollTaccResult(pushed.id, row);
+    return { ok: true, msg: 'Отправлено, ждём ответ сайта…' };
+  }
+  wireScanner('tacc');
+  taccSetHead();
   window.addEventListener('pagehide', () => {
     if (camState) stopScan(camState.prefix);
     if (sharedStream) { sharedStream.getTracks().forEach(t => t.stop()); sharedStream = null; }
