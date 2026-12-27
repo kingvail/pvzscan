@@ -298,6 +298,17 @@
   // короткий звук «готово» при успешной выдаче с телефона — генерируем сами (без файла),
   // чтобы работало сразу и офлайн; звук разрешён, т.к. запускается по нажатию кнопки
   let audioCtx = null;
+  // iOS разрешает звук только если AudioContext создан/разбужен прямо внутри обработчика нажатия.
+  // Для Выдачи звук раньше звучал сразу по тапу, а для Приёмки playSuccessSound() вызывается
+  // позже, из опроса результата (не по тапу) — на iPhone такой «отложенный» звук блокируется.
+  // Поэтому будим звук здесь же, в момент нажатия «Сканировать», чтобы к моменту ответа с сайта
+  // он уже был разрешён.
+  function unlockAudio(){
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) { /* звук необязателен */ }
+  }
   function playSuccessSound(){
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
@@ -871,6 +882,7 @@
     const torchBtn = document.getElementById('scantorch-' + prefix);
     if (!openBtn) return;
     openBtn.addEventListener('click', () => {
+      unlockAudio(); // будим звук прямо по тапу — иначе на iPhone отложенный звук Приёмки не сыграет
       if (camState && camState.prefix === prefix) { stopScan(prefix); return; }
       startScan(prefix);
     });
