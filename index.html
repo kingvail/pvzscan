@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>ПВЗ — сканер</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#0b0b10;overflow:hidden;font:15px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#fff;-webkit-tap-highlight-color:transparent}
+  #wrap{position:fixed;inset:0;display:flex;flex-direction:column}
+  #camwrap{position:relative;flex:1;overflow:hidden;background:#000}
+  video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  canvas{display:none}
+  .frame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:78%;max-width:420px;aspect-ratio:5/3;border:3px solid #a73afd;border-radius:18px;box-shadow:0 0 0 2000px rgba(0,0,0,.42);transition:border-color .15s,box-shadow .15s}
+  .frame.ok{border-color:#2ecc71;box-shadow:0 0 0 2000px rgba(46,204,113,.18)}
+  .hint{position:absolute;left:0;right:0;bottom:18px;text-align:center;font-size:14px;color:#fff;text-shadow:0 1px 3px #000;padding:0 16px}
+  .top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;padding:12px 14px;z-index:5}
+  .closebtn{width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;border:0;font-size:18px;display:flex;align-items:center;justify-content:center}
+  .torchbtn{width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;border:0;font-size:18px;display:flex;align-items:center;justify-content:center}
+  .torchbtn.on{background:#a73afd}
+  #result{position:fixed;inset:0;background:#f1f1f5;color:#242424;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;z-index:10}
+  #result.on{display:flex}
+  #result .code{font-size:20px;font-weight:800;background:#f3e8ff;color:#5b12a8;padding:8px 16px;border-radius:12px;word-break:break-all}
+  #result .sub{color:#6b6b78;font-size:14px}
+  #err{position:fixed;inset:0;background:#f1f1f5;color:#242424;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;z-index:10}
+  #err.on{display:flex}
+  .bigbtn{padding:13px 22px;border-radius:13px;border:0;color:#fff;font-weight:700;font-size:15px;background:#a73afd}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="camwrap">
+    <video id="v" playsinline muted autoplay></video>
+    <canvas id="c"></canvas>
+    <div class="top">
+      <button class="closebtn" id="closeBtn" type="button" title="Закрыть">✕</button>
+      <button class="torchbtn" id="torchBtn" type="button" title="Фонарик" style="display:none">💡</button>
+    </div>
+    <div class="frame" id="frame"></div>
+    <div class="hint" id="hint">Наведите камеру на штрихкод или QR</div>
+  </div>
+</div>
+<div id="result">
+  <div class="sub">Распознано</div>
+  <div class="code" id="resCode"></div>
+  <button class="bigbtn" id="useBtn" type="button">Готово</button>
+</div>
+<div id="err">
+  <div class="sub" id="errText">Не удалось открыть камеру</div>
+  <button class="bigbtn" id="closeErrBtn" type="button">Закрыть</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+(function(){
+  'use strict';
+  var video = document.getElementById('v');
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d', { willReadFrequently: true });
+  var frame = document.getElementById('frame');
+  var hint = document.getElementById('hint');
+  var resultBox = document.getElementById('result');
+  var resCode = document.getElementById('resCode');
+  var errBox = document.getElementById('err');
+  var errText = document.getElementById('errText');
+  var torchBtn = document.getElementById('torchBtn');
+  var stream = null, track = null, torchOn = false, stopped = false, raf = null;
+  var detector = null;
+  var lastCode = '';
+
+  function sendResult(code){
+    lastCode = code;
+    resCode.textContent = code;
+    resultBox.classList.add('on');
+    frame.classList.add('ok');
+    if (navigator.vibrate) try { navigator.vibrate(60); } catch(e){}
+    try { if (window.opener) window.opener.postMessage({ type: 'pvz-scan', code: code }, '*'); } catch(e){}
+  }
+
+  function closeAll(){
+    stopped = true;
+    if (raf) cancelAnimationFrame(raf);
+    if (stream) stream.getTracks().forEach(function(t){ t.stop(); });
+    try { if (window.opener) window.close(); } catch(e){}
+  }
+
+  document.getElementById('closeBtn').addEventListener('click', closeAll);
+  document.getElementById('closeErrBtn').addEventListener('click', closeAll);
+  document.getElementById('useBtn').addEventListener('click', closeAll);
+
+  torchBtn.addEventListener('click', function(){
+    if (!track) return;
+    torchOn = !torchOn;
+    track.applyConstraints({ advanced: [{ torch: torchOn }] }).catch(function(){});
+    torchBtn.classList.toggle('on', torchOn);
+  });
+
+  function showErr(msg){
+    errText.textContent = msg;
+    errBox.classList.add('on');
+  }
+
+  async function startCamera(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showErr('Браузер не поддерживает доступ к камере');
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+    } catch (e) {
+      showErr('Нет доступа к камере: ' + (e && e.message ? e.message : e));
+      return;
+    }
+    video.srcObject = stream;
+    track = stream.getVideoTracks()[0];
+    try {
+      var caps = track.getCapabilities ? track.getCapabilities() : {};
+      if (caps && caps.torch) torchBtn.style.display = 'flex';
+    } catch(e){}
+    await video.play().catch(function(){});
+    if (window.BarcodeDetector) {
+      try {
+        var formats = await window.BarcodeDetector.getSupportedFormats();
+        detector = new window.BarcodeDetector({ formats: formats });
+      } catch (e) { detector = null; }
+    }
+    hint.textContent = detector ? 'Наведите камеру на штрихкод или QR' : 'Наведите камеру на QR-код';
+    tick();
+  }
+
+  async function tick(){
+    if (stopped) return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      try {
+        if (detector) {
+          var codes = await detector.detect(video);
+          if (codes && codes.length) {
+            closeAll();
+            sendResult(codes[0].rawValue);
+            return;
+          }
+        } else {
+          var w = video.videoWidth, h = video.videoHeight;
+          var sw = Math.min(w, 900), sh = Math.round(sw * h / w);
+          canvas.width = sw; canvas.height = sh;
+          ctx.drawImage(video, 0, 0, sw, sh);
+          var img = ctx.getImageData(0, 0, sw, sh);
+          var res = window.jsQR && window.jsQR(img.data, sw, sh);
+          if (res && res.data) {
+            closeAll();
+            sendResult(res.data);
+            return;
+          }
+        }
+      } catch (e) { /* пропускаем кадр */ }
+    }
+    raf = requestAnimationFrame(tick);
+  }
+
+  window.addEventListener('pagehide', function(){ stopped = true; if (stream) stream.getTracks().forEach(function(t){ t.stop(); }); });
+  startCamera();
+})();
+</script>
+</body>
+</html>
