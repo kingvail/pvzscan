@@ -346,6 +346,28 @@
       });
     } catch (e) { /* звук необязателен — если не вышло, просто тихо */ }
   }
+  // открытие/закрытие ячейки в Приёмке — те же два тона (вверх/вниз), что играет панель на компьютере,
+  // чтобы звук на телефоне совпадал с тем, что слышно на компьютере; «принято» (мешок/посылка) —
+  // отдельно, звуком самого Tezber (playTzOkSound выше).
+  function playAccTone(seq){
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const t0 = audioCtx.currentTime + 0.01;
+      for (const [type, f, st, d, v] of seq) {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = type; o.frequency.value = f;
+        g.gain.setValueAtTime(0, t0 + st);
+        g.gain.linearRampToValueAtTime(v, t0 + st + 0.01);
+        g.gain.setValueAtTime(v, t0 + st + d - 0.03);
+        g.gain.linearRampToValueAtTime(0, t0 + st + d);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t0 + st); o.stop(t0 + st + d + 0.02);
+      }
+    } catch (e) { /* звук необязателен */ }
+  }
+  const playCellOpenTone = () => playAccTone([['sine', 660, 0, 0.12, 0.5], ['sine', 990, 0.14, 0.18, 0.5]]);
+  const playCellCloseTone = () => playAccTone([['sine', 990, 0, 0.12, 0.5], ['sine', 560, 0.14, 0.2, 0.5]]);
 
   // навигация по нижним/верхним вкладкам
   document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
@@ -967,11 +989,13 @@
         row.className = 'tlog-item ' + (ok ? 'ok' : 'err');
         row.querySelector('.ttext').textContent = result || (ok ? 'Готово' : 'Ошибка');
         if (ok) {
-          if (/ячейка открыта/i.test(result)) { taccCellOpen = true; taccCount = 0; }
-          else if (/ячейка (сохранена|закрыта)/i.test(result)) { taccCellOpen = false; }
+          const isOpen = /ячейка открыта/i.test(result), isClose = /ячейка (сохранена|закрыта)/i.test(result);
+          if (isOpen) { taccCellOpen = true; taccCount = 0; }
+          else if (isClose) { taccCellOpen = false; }
           const m = result.match(/принято:?\s*(\d+)/i);
           if (m) taccCount = parseInt(m[1], 10);
-          playTzOkSound();
+          // открытие/закрытие — те же тона, что на компьютере; мешок/посылка — звук самого Tezber
+          if (isOpen) playCellOpenTone(); else if (isClose) playCellCloseTone(); else playTzOkSound();
           if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (e) {}
         } else if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
         taccSetHead();
