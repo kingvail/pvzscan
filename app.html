@@ -338,6 +338,15 @@
     ['kim','tez'].forEach(sys => {
       const items = found.filter(r => (sys==='tez') === (r.sys==='tez'));
       if (!items.length) return;
+      // сортируем по полке — сначала все посылки одной полки, потом следующей, чтобы не бегать
+      // по складу туда-сюда; без полки — в конец (как на компьютере)
+      items.sort((a, b) => {
+        const sa = a.shelf || '', sb = b.shelf || '';
+        if (!sa && !sb) return 0;
+        if (!sa) return 1;
+        if (!sb) return -1;
+        return sa.localeCompare(sb, 'ru', { numeric: true, sensitivity: 'base' });
+      });
       const label = sys==='kim' ? 'Kimigo' : 'Tezber';
       html += '<div class="svc '+sys+'"><div class="cname">'+fmtName(name)+'</div><div class="cphone">'+fmtPhone(phoneShown)+'</div>';
       html += '<div class="head"><span class="chip'+(sys==='tez'?' tez':'')+'">'+label+'</span></div>';
