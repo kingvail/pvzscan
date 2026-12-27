@@ -547,7 +547,42 @@
     if (box) box.classList.remove('on');
     camState = null;
   }
-  async function startScan(prefix, inputId, modebarId, renderFn){
+  function findChk(root, code){
+    return Array.from(root.querySelectorAll('input[type=checkbox]')).find(c => c.dataset.code === code);
+  }
+  function checkIt(chk){
+    if (!chk.checked) { chk.checked = true; chk.dispatchEvent(new Event('change')); }
+  }
+  // Выдача: сканирование — это проверка посылки у УЖЕ открытого клиента (чтобы точно
+  // выдать всё и не перепутать), а не новый поиск — иначе слетает карточка клиента.
+  function applyScanIssue(code){
+    const out = document.getElementById('issueOut');
+    const chk = findChk(out, code);
+    if (chk) { checkIt(chk); toast('✓ Проверено: ' + code); return 'Отмечено: ' + code; }
+    const q = document.getElementById('iq').value.trim();
+    if (!q) { toast('Сначала введите номер телефона клиента'); return 'Сначала найдите клиента по телефону'; }
+    const row = ALL.find(r => r.code === code);
+    if (row) { toast('⚠ Эта посылка не у этого клиента!'); return '⚠ Не у этого клиента!'; }
+    toast('Код не найден на складе');
+    return 'Код не найден';
+  }
+  // Склад: если найденный код сейчас спрятан поиском/фильтром — сбрасываем их, чтобы
+  // посылка появилась и её можно было отметить.
+  function applyScanStock(code){
+    let chk = findChk(document.getElementById('stockOut'), code);
+    if (!chk) {
+      const row = ALL.find(r => r.code === code);
+      if (!row) { toast('Код не найден на складе'); return 'Код не найден'; }
+      document.getElementById('sq').value = '';
+      svcF = 'all';
+      document.getElementById('svcfilter').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === 'all'));
+      renderStock();
+      chk = findChk(document.getElementById('stockOut'), code);
+    }
+    if (chk) { checkIt(chk); toast('✓ Отмечено: ' + code); return 'Отмечено: ' + code; }
+    return 'Не удалось отметить';
+  }
+  async function startScan(prefix){
     if (camState) await stopScan(camState.prefix);
     const box = document.getElementById('scanbox-'+prefix);
     const hint = document.getElementById('scanhint-'+prefix);
@@ -595,11 +630,7 @@
           if (code && (code !== st.lastCode || Date.now() - st.lastAt > 2500)) {
             st.lastCode = code; st.lastAt = Date.now();
             if (navigator.vibrate) try { navigator.vibrate(50); } catch (e) {}
-            document.getElementById(inputId).value = code;
-            const btn = document.querySelector('#' + modebarId + ' [data-m="track"]');
-            if (btn) btn.click();
-            renderFn();
-            hint.textContent = 'Найдено: ' + code;
+            hint.textContent = (prefix === 'issue' ? applyScanIssue(code) : applyScanStock(code)) || ('Найдено: ' + code);
           }
         } catch (e) { /* пропускаем кадр */ }
       }
@@ -607,18 +638,18 @@
     }
     tick();
   }
-  function wireScanner(prefix, inputId, modebarId, renderFn){
+  function wireScanner(prefix){
     const openBtn = document.getElementById('scanopen-' + prefix);
     const closeBtn = document.getElementById('scanclose-' + prefix);
     if (!openBtn) return;
     openBtn.addEventListener('click', () => {
       if (camState && camState.prefix === prefix) { stopScan(prefix); return; }
-      startScan(prefix, inputId, modebarId, renderFn);
+      startScan(prefix);
     });
     if (closeBtn) closeBtn.addEventListener('click', () => stopScan(prefix));
   }
-  wireScanner('issue', 'iq', 'modebar-issue', renderIssue);
-  wireScanner('stock', 'sq', 'modebar-stock', renderStock);
+  wireScanner('issue');
+  wireScanner('stock');
   window.addEventListener('pagehide', () => { if (camState) stopScan(camState.prefix); });
 
   async function loadStock(){
