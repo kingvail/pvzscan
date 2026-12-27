@@ -646,24 +646,44 @@
     hint.textContent = 'Наведите камеру на штрихкод или QR-код';
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const camBox = box.querySelector('.scancam');
     function flashFrame(ok){
       frame.classList.remove('ok', 'bad');
       frame.classList.add(ok ? 'ok' : 'bad');
       setTimeout(() => { if (frame) frame.classList.remove('ok', 'bad'); }, 650);
     }
+    // Штрихкод (в отличие от QR) легко сбивается лишними линиями/текстом рядом в кадре —
+    // на этикетке обычно ещё печатают адрес и второй QR. Поэтому распознаём не весь кадр,
+    // а только то, что реально видно в фиолетовой рамке-подсказке на экране (плюс небольшой
+    // запас по краям, чтобы код не обрезался при небольшой неточности наведения).
+    function cropRectForGuide(){
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const cw = camBox.clientWidth || vw, ch = camBox.clientHeight || vh;
+      const scale = Math.max(cw / vw, ch / vh); // video{object-fit:cover}
+      const dispW = vw * scale, dispH = vh * scale;
+      const offX = (dispW - cw) / 2, offY = (dispH - ch) / 2;
+      const boxLeft = cw * 0.15, boxTop = ch * 0.19, boxW = cw * 0.70, boxH = ch * 0.62; // как .scanframe в CSS
+      let sx = (boxLeft + offX) / scale, sy = (boxTop + offY) / scale;
+      let sw = boxW / scale, sh = boxH / scale;
+      const pad = 0.14;
+      sx -= sw * pad; sy -= sh * pad; sw *= 1 + 2 * pad; sh *= 1 + 2 * pad;
+      sx = Math.max(0, sx); sy = Math.max(0, sy);
+      sw = Math.min(sw, vw - sx); sh = Math.min(sh, vh - sy);
+      return { sx, sy, sw, sh };
+    }
     let lastDecodeAt = 0;
     function tick(){
       if (camState !== st || st.stopped) return;
       const now = Date.now();
-      // не на каждом кадре — так у TRY_HARDER есть время спокойно разобрать кадр,
-      // и телефон не греется от непрерывного распознавания на полном разрешении
-      if (video.readyState >= 2 && video.videoWidth && now - lastDecodeAt > 150) {
+      // кроп маленький — можно пробовать чаще, чем целый кадр
+      if (video.readyState >= 2 && video.videoWidth && now - lastDecodeAt > 100) {
         lastDecodeAt = now;
         const reader = getZxReader();
         if (reader) {
           try {
-            canvas.width = video.videoWidth; canvas.height = video.videoHeight;
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const { sx, sy, sw, sh } = cropRectForGuide();
+            canvas.width = Math.round(sw); canvas.height = Math.round(sh);
+            ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
             const res = reader.decodeFromCanvas(canvas);
             const code = res && res.getText ? res.getText() : '';
             if (code && (code !== st.lastCode || Date.now() - st.lastAt > 2500)) {
