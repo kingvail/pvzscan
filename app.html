@@ -355,6 +355,11 @@
         b.textContent = '✓ Принято, обработка идёт…';
         await new Promise((r) => setTimeout(r, 900)); // дать увидеть подтверждение, прежде чем список перерисуется
         ALL = ALL.filter((r) => !codes.includes(r.code));
+        // если у этого клиента больше ничего не осталось (ни в Kimigo, ни в Tezber) — очищаем поле
+        // поиска, чтобы сразу было готово под следующего; если что-то ещё осталось (второй сервис
+        // у того же клиента) — поле не трогаем, чтобы не потерять из виду оставшиеся посылки
+        const stillHere = ALL.some((r) => String(field(r) || '').toLowerCase().includes(q));
+        if (!stillHere) document.getElementById('iq').value = '';
         renderIssue();
         stopScan('issue'); // выдача прошла — камера больше не нужна, закрываем сама
       } catch (err) {
