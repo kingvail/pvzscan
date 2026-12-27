@@ -1,7 +1,6 @@
 {
   "name": "ПВЗ — выдача",
   "short_name": "ПВЗ",
-  "start_url": "./app.html",
   "display": "standalone",
   "background_color": "#a73afd",
   "theme_color": "#a73afd",
