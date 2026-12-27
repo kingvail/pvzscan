@@ -41,7 +41,7 @@
   .svcfilter button.on{background:#a73afd;border-color:#a73afd;color:#fff}
   .sumbar{display:flex;flex-direction:column;gap:5px;margin-bottom:9px}
   .sumitem{font-size:13px;font-weight:700;padding:7px 10px;border-radius:10px;display:flex;justify-content:space-between}
-  .sumitem.kim{background:#f3e8ff;color:#7a1fd0}
+  .sumitem.kim{background:#ffe2b8;color:#a14a00}
   .sumitem.tez{background:#e0f3f3;color:#008188}
   .sect{font-size:11px;font-weight:700;color:#9a9aa5;margin:12px 0 5px;text-transform:uppercase;letter-spacing:.03em}
   .card{background:#fff;border:1px solid #ececf1;border-radius:14px;padding:9px 11px;margin-top:6px}
@@ -50,7 +50,7 @@
   .meta2{color:#45454f;font-size:14px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .shelf{color:#5b12a8;font-size:15px;font-weight:800;margin-top:3px}
   .shelf b{background:#efe2ff;color:#5b12a8;border-radius:8px;padding:1px 8px;margin-left:1px}
-  .card.kim,.svc.kim,.listgroup.kim{background:#fffaf4;border:1.5px dashed #f6cfa3}
+  .card.kim,.svc.kim,.listgroup.kim{background:#fff3e2;border:1.5px dashed #f3a95e}
   .card.tez,.svc.tez,.listgroup.tez{background:#f6fcfb;border:1.5px dashed #a9ddd6}
   .card.stockcard{display:flex;align-items:center;gap:10px}
   .card.stockcard input[type=checkbox]{width:19px;height:19px;flex:0 0 auto;accent-color:#a73afd;order:2}
@@ -60,7 +60,7 @@
   .svc .cphone{color:#45454f;font-size:15px;font-weight:600;margin-top:1px;letter-spacing:.2px}
   .svc .cphone b,.meta2 b,.notehead .ph b{background:#a73afd;color:#fff;border-radius:8px;padding:1px 8px;margin-left:1px;font-weight:700}
   .svc .head{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid #0001}
-  .chip{display:inline-block;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:700;color:#9a4d0a;background:#fde3c6}
+  .chip{display:inline-block;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:700;color:#8a3d00;background:#ffcb84}
   .chip.tez{color:#0b6b63;background:#d2eeea}
   .svc .ph{font-size:12px;color:#9a9aa5}
   .svc .countrow{display:flex;justify-content:space-between;align-items:baseline;margin-top:5px}
@@ -204,7 +204,7 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.20.0/umd/index.min.js"></script>
 <script>
   const params = new URLSearchParams(location.search);
   const BASE = params.get('base') || '';
@@ -335,25 +335,6 @@
     }));
   }
   document.getElementById('iq').addEventListener('input', renderIssue);
-  // по Enter, если это похоже на телефон — просим компьютер в фоне поискать его на
-  // сайтах прямо сейчас (как при обычном вводе номера в нашем скрипте), не дожидаясь
-  // ближайшей автосинхронизации склада раз в 5 минут
-  let lastSearchReq = { phone: '', t: 0 };
-  document.getElementById('iq').addEventListener('keydown', e => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    renderIssue();
-    const el = document.getElementById('iq');
-    const mode = el.dataset.mode || 'phone';
-    let d = el.value.replace(/\D/g, '');
-    // та же нормализация, что и в нашем компьютерном скрипте (cleanPhone): +7/7.../8... → 10 цифр
-    if (d.length === 11 && (d[0] === '8' || (d[0] === '7' && d[1] === '7'))) d = d.slice(1);
-    if (mode === 'phone' && d.length === 10 && (d !== lastSearchReq.phone || Date.now() - lastSearchReq.t > 60000)) {
-      lastSearchReq = { phone: d, t: Date.now() };
-      call('push', ['phone-to-desktop', { action: 'search', phone: d }]).then(() => toast('Ищу на компьютере…')).catch(() => {});
-    }
-    el.blur();
-  });
 
   // --- СКЛАД: фильтр по сервису + поиск + выбор + отправка на выдачу ---
   let svcF = 'all';
@@ -555,18 +536,10 @@
   document.getElementById('nq').addEventListener('input', renderNotesList);
 
   // --- сканирование: камера встроена прямо в страницу (не поверх, не отдельная вкладка) —
-  // остальная информация (поиск, карточки) остаётся видна. Сначала пробуем родной
-  // BarcodeDetector (штрихкоды и QR), если браузер его не умеет — jsQR (только QR).
+  // остальная информация (поиск, карточки) остаётся видна. Распознаём через ZXing —
+  // одна и та же библиотека уверенно читает и QR, и штрихкоды (Code128/EAN/Code39 и т.д.),
+  // в отличие от прежнего BarcodeDetector, который на многих телефонах штрихкоды не умел.
   let camState = null;
-  async function stopScan(prefix){
-    if (!camState || camState.prefix !== prefix) return;
-    camState.stopped = true;
-    if (camState.raf) cancelAnimationFrame(camState.raf);
-    if (camState.stream) camState.stream.getTracks().forEach(t => t.stop());
-    const box = document.getElementById('scanbox-'+prefix);
-    if (box) box.classList.remove('on');
-    camState = null;
-  }
   function findChk(root, code){
     return Array.from(root.querySelectorAll('input[type=checkbox]')).find(c => c.dataset.code === code);
   }
@@ -605,13 +578,35 @@
   }
   // Камеру запрашиваем один раз за всё время, пока открыта страница — дальше просто
   // показываем/прячем уже полученный поток, без повторного запроса разрешения.
-  let sharedStream = null, sharedDetector = null;
+  let sharedStream = null, zxReader = null;
+  // TRY_HARDER — режим повышенной чувствительности (медленнее на кадр, но находит
+  // смазанные/мелкие/под углом коды) — отдаём каждому кадру больше времени throttle'ом ниже,
+  // а не частотой попыток. Формат перечисляем явно: и QR, и все штрихкоды с посылок.
+  function getZxReader(){
+    if (zxReader || !window.ZXing) return zxReader;
+    const hints = new Map();
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+      ZXing.BarcodeFormat.QR_CODE,
+      ZXing.BarcodeFormat.CODE_128,
+      ZXing.BarcodeFormat.CODE_39,
+      ZXing.BarcodeFormat.CODE_93,
+      ZXing.BarcodeFormat.EAN_13,
+      ZXing.BarcodeFormat.EAN_8,
+      ZXing.BarcodeFormat.CODABAR,
+      ZXing.BarcodeFormat.ITF,
+      ZXing.BarcodeFormat.UPC_A,
+      ZXing.BarcodeFormat.UPC_E,
+      ZXing.BarcodeFormat.DATA_MATRIX,
+    ]);
+    hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+    zxReader = new ZXing.BrowserMultiFormatReader(hints);
+    return zxReader;
+  }
   async function getSharedStream(){
     if (sharedStream && sharedStream.getVideoTracks().some(t => t.readyState === 'live')) return sharedStream;
-    sharedStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-    if (window.BarcodeDetector && !sharedDetector) {
-      try { const formats = await window.BarcodeDetector.getSupportedFormats(); sharedDetector = new window.BarcodeDetector({ formats: formats }); } catch (e) { sharedDetector = null; }
-    }
+    // разрешение повыше — мелкие штрихкоды и далёкие QR читаются надёжнее
+    sharedStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    getZxReader();
     return sharedStream;
   }
   async function stopScan(prefix){
@@ -648,7 +643,7 @@
     if (camState !== st) return;
     video.srcObject = stream;
     await video.play().catch(() => {});
-    hint.textContent = sharedDetector ? 'Наведите камеру на штрихкод или QR' : 'Наведите камеру на QR-код';
+    hint.textContent = 'Наведите камеру на штрихкод или QR-код';
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     function flashFrame(ok){
@@ -656,31 +651,30 @@
       frame.classList.add(ok ? 'ok' : 'bad');
       setTimeout(() => { if (frame) frame.classList.remove('ok', 'bad'); }, 650);
     }
-    async function tick(){
+    let lastDecodeAt = 0;
+    function tick(){
       if (camState !== st || st.stopped) return;
-      if (video.readyState >= 2 && video.videoWidth) {
-        try {
-          let code = '';
-          if (sharedDetector) {
-            const codes = await sharedDetector.detect(video);
-            if (codes && codes.length) code = codes[0].rawValue;
-          } else if (window.jsQR) {
-            const w = video.videoWidth, h = video.videoHeight;
-            const sw = Math.min(w, 900), sh = Math.round(sw * h / w);
-            canvas.width = sw; canvas.height = sh;
-            ctx.drawImage(video, 0, 0, sw, sh);
-            const img = ctx.getImageData(0, 0, sw, sh);
-            const res = jsQR(img.data, sw, sh);
-            if (res && res.data) code = res.data;
-          }
-          if (code && (code !== st.lastCode || Date.now() - st.lastAt > 2500)) {
-            st.lastCode = code; st.lastAt = Date.now();
-            if (navigator.vibrate) try { navigator.vibrate(50); } catch (e) {}
-            const r = prefix === 'issue' ? applyScanIssue(code) : applyScanStock(code);
-            flashFrame(r.ok);
-            hint.textContent = r.msg;
-          }
-        } catch (e) { /* пропускаем кадр */ }
+      const now = Date.now();
+      // не на каждом кадре — так у TRY_HARDER есть время спокойно разобрать кадр,
+      // и телефон не греется от непрерывного распознавания на полном разрешении
+      if (video.readyState >= 2 && video.videoWidth && now - lastDecodeAt > 150) {
+        lastDecodeAt = now;
+        const reader = getZxReader();
+        if (reader) {
+          try {
+            canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const res = reader.decodeFromCanvas(canvas);
+            const code = res && res.getText ? res.getText() : '';
+            if (code && (code !== st.lastCode || Date.now() - st.lastAt > 2500)) {
+              st.lastCode = code; st.lastAt = Date.now();
+              if (navigator.vibrate) try { navigator.vibrate(50); } catch (e) {}
+              const r = prefix === 'issue' ? applyScanIssue(code) : applyScanStock(code);
+              flashFrame(r.ok);
+              hint.textContent = r.msg;
+            }
+          } catch (e) { /* код не найден в этом кадре — обычное дело, пробуем дальше */ }
+        }
       }
       if (camState === st && !st.stopped) st.raf = requestAnimationFrame(tick);
     }
