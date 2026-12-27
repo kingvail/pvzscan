@@ -83,6 +83,9 @@
   .selall input{width:16px;height:16px;accent-color:#a73afd}
   .issuerow{display:flex;align-items:center;gap:8px;margin-top:9px}
   .bigbtn{flex:1;padding:13px;border-radius:13px;border:0;color:#fff;font-weight:700;font-size:15px;background:#a73afd}
+  .scanbigbtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:14px;margin-bottom:8px;border-radius:13px;border:0;color:#fff;font-weight:700;font-size:16px;background:#242424}
+  .scanbigbtn .ic{font-size:20px}
+  .scanbigbtn.on{background:#a73afd}
   .bigbtn:disabled{opacity:.85}
   .bigbtn.issuebtn-sending{background:#8a6d00}
   .bigbtn.issuebtn-ok{background:#1d9a4a}
@@ -146,18 +149,18 @@
 </nav>
 <main>
   <section class="screen on" id="scr-issue">
-    <div class="scanbox" id="scanbox-issue">
-      <div class="scancam"><video id="scanvideo-issue" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-issue" type="button">🔦</button><button class="scanclose" id="scanclose-issue" type="button">✕</button></div>
-      <div class="scanhint" id="scanhint-issue"></div>
-    </div>
     <div class="searchrow">
       <div class="modebar compact" id="modebar-issue">
         <button class="on" data-m="phone" type="button">📞</button>
         <button data-m="track" type="button">🔤</button>
       </div>
       <input id="iq" inputmode="numeric" pattern="[0-9]*" placeholder="номер телефона" autocomplete="off">
-      <button class="iconbtn" id="scanopen-issue" type="button" title="Сканировать">📷</button>
       <button class="clearbtn" data-for="iq" type="button" title="Очистить">✕</button>
+    </div>
+    <button class="scanbigbtn" id="scanopen-issue" type="button"><span class="ic">📷</span> Сканировать</button>
+    <div class="scanbox" id="scanbox-issue">
+      <div class="scancam"><video id="scanvideo-issue" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-issue" type="button">🔦</button><button class="scanclose" id="scanclose-issue" type="button">✕</button></div>
+      <div class="scanhint" id="scanhint-issue"></div>
     </div>
     <div id="issueOut"><div class="empty">Введите номер телефона клиента</div></div>
   </section>
@@ -168,18 +171,18 @@
       <button data-f="kim" type="button">Kimigo</button>
       <button data-f="tez" type="button">Tezber</button>
     </div>
-    <div class="scanbox" id="scanbox-stock">
-      <div class="scancam"><video id="scanvideo-stock" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-stock" type="button">🔦</button><button class="scanclose" id="scanclose-stock" type="button">✕</button></div>
-      <div class="scanhint" id="scanhint-stock"></div>
-    </div>
     <div class="searchrow">
       <div class="modebar compact" id="modebar-stock">
         <button class="on" data-m="phone" type="button">📞</button>
         <button data-m="track" type="button">🔤</button>
       </div>
       <input id="sq" inputmode="numeric" pattern="[0-9]*" placeholder="номер телефона" autocomplete="off">
-      <button class="iconbtn" id="scanopen-stock" type="button" title="Сканировать">📷</button>
       <button class="clearbtn" data-for="sq" type="button" title="Очистить">✕</button>
+    </div>
+    <button class="scanbigbtn" id="scanopen-stock" type="button"><span class="ic">📷</span> Сканировать</button>
+    <div class="scanbox" id="scanbox-stock">
+      <div class="scancam"><video id="scanvideo-stock" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-stock" type="button">🔦</button><button class="scanclose" id="scanclose-stock" type="button">✕</button></div>
+      <div class="scanhint" id="scanhint-stock"></div>
     </div>
     <div class="sumbar" id="sumbar"></div>
     <div id="stockOut"></div>
@@ -686,6 +689,8 @@
     // открыта страница, чтобы при следующем открытии не спрашивать разрешение заново
     const box = document.getElementById('scanbox-'+prefix);
     if (box) box.classList.remove('on');
+    const openBtn = document.getElementById('scanopen-'+prefix);
+    if (openBtn) openBtn.classList.remove('on');
     camState = null;
   }
   async function startScan(prefix){
@@ -695,6 +700,8 @@
     const frame = box.querySelector('.scanframe');
     const video = document.getElementById('scanvideo-'+prefix);
     box.classList.add('on');
+    const openBtn = document.getElementById('scanopen-'+prefix);
+    if (openBtn) openBtn.classList.add('on');
     hint.textContent = 'Открываю камеру…';
     const st = { prefix, raf:null, stopped:false, lastCode:'', lastAt:0 };
     camState = st;
