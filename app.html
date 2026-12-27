@@ -303,11 +303,32 @@
   // позже, из опроса результата (не по тапу) — на iPhone такой «отложенный» звук блокируется.
   // Поэтому будим звук здесь же, в момент нажатия «Сканировать», чтобы к моменту ответа с сайта
   // он уже был разрешён.
+  // звук «принято» в Приёмке — тот же файл, что играет сам сайт Tezber на компьютере (громче и привычнее
+  // синтетического «бип-бип»); если файл недоступен (нет сети, сайт сменил адрес) — тихо откатываемся
+  // на синтетический звук ниже
+  const TZ_OK_SOUND_URL = 'https://portal.tezber.kz/assets/success-sound-CYW8HOv7.mp3';
+  let tzOkAudio = null;
   function unlockAudio(){
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === 'suspended') audioCtx.resume();
     } catch (e) { /* звук необязателен */ }
+    try {
+      // на iPhone даже обычный <audio> надо один раз «запустить» прямо по тапу, иначе он молчит,
+      // когда playTzOkSound() вызывается позже (из опроса результата, не по тапу)
+      if (!tzOkAudio) tzOkAudio = new Audio(TZ_OK_SOUND_URL);
+      tzOkAudio.muted = true;
+      const pr = tzOkAudio.play();
+      if (pr && pr.then) pr.then(() => { tzOkAudio.pause(); tzOkAudio.currentTime = 0; tzOkAudio.muted = false; }).catch(() => {});
+    } catch (e) { /* звук необязателен */ }
+  }
+  function playTzOkSound(){
+    try {
+      tzOkAudio = tzOkAudio || new Audio(TZ_OK_SOUND_URL);
+      tzOkAudio.muted = false; tzOkAudio.volume = 1; tzOkAudio.currentTime = 0;
+      const pr = tzOkAudio.play();
+      if (pr && pr.catch) pr.catch(() => playSuccessSound());
+    } catch (e) { playSuccessSound(); }
   }
   function playSuccessSound(){
     try {
@@ -941,7 +962,7 @@
           else if (/ячейка (сохранена|закрыта)/i.test(result)) { taccCellOpen = false; }
           const m = result.match(/принято:?\s*(\d+)/i);
           if (m) taccCount = parseInt(m[1], 10);
-          playSuccessSound();
+          playTzOkSound();
           if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (e) {}
         } else if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
         taccSetHead();
