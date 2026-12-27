@@ -130,7 +130,8 @@
   .lgrow{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;padding-top:8px;border-top:1px solid #0001}
   .lgrow:first-child{margin-top:0;padding-top:0;border-top:0}
   .lgcnt{font-size:13px;font-weight:700;color:#45454f}
-  .litem{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:13px;color:#45454f;background:#fff;border-radius:10px;padding:6px 9px;margin-top:5px}
+  .litem{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px;color:#45454f;background:#fff;border-radius:10px;padding:6px 9px;margin-top:5px}
+  .litem .lcode-del{margin-left:auto;flex:0 0 auto;width:24px;height:24px;border-radius:50%;border:0;background:#ffeef0;color:#d6303f;font-size:13px;line-height:1}
   .litem .lcode{font-weight:700;color:#242424}
   #setup{position:fixed;inset:0;background:#f1f1f5;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;z-index:80}
   #setup.off{display:none}
@@ -483,11 +484,18 @@
       html += '<div class="cname">'+fmtName(g.name)+'</div><div class="cphone">'+fmtPhone(g.phone)+'</div>';
       html += '<div class="lgrow"><span class="chip'+(g.sys==='tez'?' tez':'')+'">'+label+'</span><span class="lgcnt">посылок '+totalForClient+' · отмечено '+g.items.length+'</span></div>';
       g.items.forEach(r => {
-        html += '<div class="litem"><span class="lcode">'+esc(r.track || r.code)+'</span><span>полка '+esc(r.shelf||'—')+'</span><span>принято '+esc(fmtDate(r.added))+'</span></div>';
+        html += '<div class="litem"><span class="lcode">'+esc(r.track || r.code)+'</span><span>полка '+esc(r.shelf||'—')+'</span><span>принято '+esc(fmtDate(r.added))+'</span>' +
+          '<button class="lcode-del" data-code="'+esc(r.code)+'" data-sys="'+g.sys+'" type="button" title="Убрать из списка">✕</button></div>';
       });
       html += '</div>';
     });
     body.innerHTML = html;
+    body.querySelectorAll('.lcode-del').forEach(btn => btn.addEventListener('click', () => {
+      const chk = document.querySelector('.stockchk[data-code="'+CSS.escape(btn.dataset.code)+'"][data-sys="'+CSS.escape(btn.dataset.sys)+'"]');
+      if (chk) chk.checked = false;
+      updateStockCount();
+      renderSelectedList(); // перерисовываем модалку, чтобы убранная посылка сразу пропала из списка
+    }));
   }
   document.querySelector('.stockaction .listbtn').addEventListener('click', () => {
     renderSelectedList();
