@@ -802,7 +802,7 @@
     const openBtn = document.getElementById('scanopen-'+prefix);
     if (openBtn) openBtn.classList.add('on');
     hint.textContent = 'Открываю камеру…';
-    const st = { prefix, raf:null, stopped:false, lastCode:'', lastAt:0, missStreak:0 };
+    const st = { prefix, raf:null, stopped:false, lastCode:'', lastAt:0, missStreak:0, wasBusy:false };
     camState = st;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       hint.textContent = 'Камера недоступна в этом браузере';
@@ -874,7 +874,16 @@
           // пока ждём ответ по предыдущему скану — новые вообще не отправляем, какой бы код
           // ни был в кадре; один скан = один код на компьютер, именно это и попросили
           if (taccBusy) {
+            st.wasBusy = true; // «слепнем» на время загрузки — ничего не запоминаем и не сканируем
             if (code) hint.textContent = 'Ждём ответ по предыдущему скану — не сканируйте';
+          } else if (st.wasBusy) {
+            // только что отпустило — что бы сейчас ни было в кадре (пусть даже СОВСЕМ другой штрихкод,
+            // случайно попавший в объектив, пока камера «ждала»), не считаем это новым сканом сразу:
+            // запоминаем как исходную точку и ждём как обычно — либо код уйдёт и вернётся, либо
+            // в кадре правда появится другой код на СЛЕДУЮЩЕМ кадре
+            st.wasBusy = false;
+            st.lastCode = code || '';
+            st.missStreak = code ? 0 : 3;
           } else if (code) {
             if (code !== st.lastCode || st.missStreak >= 3) { fire = true; st.lastCode = code; }
             st.missStreak = 0;
