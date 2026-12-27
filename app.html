@@ -77,6 +77,9 @@
   .selall input{width:16px;height:16px;accent-color:#a73afd}
   .issuerow{display:flex;align-items:center;gap:8px;margin-top:9px}
   .bigbtn{flex:1;padding:13px;border-radius:13px;border:0;color:#fff;font-weight:700;font-size:15px;background:#a73afd}
+  .bigbtn:disabled{opacity:.85}
+  .bigbtn.issuebtn-sending{background:#8a6d00}
+  .bigbtn.issuebtn-ok{background:#1d9a4a}
   .empty{color:#9a9aa5;text-align:center;margin-top:28px;font-size:14px}
   #upd{font-size:11px;color:#9a9aa5;text-align:right;margin-top:12px}
   .newnote{background:#fff;border:1px solid #ececf1;border-radius:14px;padding:11px;margin-bottom:9px}
@@ -326,10 +329,13 @@
     }));
     out.querySelectorAll('.isschk').forEach(c => c.addEventListener('change', () => syncIssueBtn(c.dataset.sys)));
     out.querySelectorAll('.issuebtn').forEach(b => b.addEventListener('click', async () => {
+      if (b.disabled) return; // защита от «тыкаю по несколько раз» — пока идёт отправка, повторный тап игнорируем
       const sys = b.dataset.sys;
       const codes = Array.from(out.querySelectorAll('.isschk[data-sys="'+sys+'"]:checked')).map(c => c.dataset.code);
       if (!codes.length) { toast('Отметьте хотя бы одну посылку'); return; }
       b.disabled = true;
+      b.classList.add('issuebtn-sending');
+      b.textContent = '⏳ Отправляю…';
       try {
         await call('push', ['phone-to-desktop', { action:'issue', sys, codes, phone: phoneShown }]);
         // не ждём компьютер — как с выдачей со склада: отметили и пошли дальше,
@@ -337,12 +343,19 @@
         // Если Tezber попросит способ оплаты — это останется ждать человека за компьютером,
         // он увидит и нажмёт там, когда сможет.
         toast('✓ Принято в выдачу (' + codes.length + ')');
-        ALL = ALL.filter(r => !codes.includes(r.code));
+        if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (e) {}
+        b.classList.remove('issuebtn-sending');
+        b.classList.add('issuebtn-ok');
+        b.textContent = '✓ Принято, обработка идёт…';
+        await new Promise((r) => setTimeout(r, 900)); // дать увидеть подтверждение, прежде чем список перерисуется
+        ALL = ALL.filter((r) => !codes.includes(r.code));
         renderIssue();
         stopScan('issue'); // выдача прошла — камера больше не нужна, закрываем сама
       } catch (err) {
         toast('Не отправилось: ' + err.message);
         b.disabled = false;
+        b.classList.remove('issuebtn-sending');
+        syncIssueBtn(sys);
       }
     }));
   }
