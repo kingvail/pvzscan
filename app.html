@@ -35,6 +35,9 @@
   .scanframe.ok{border-color:#2ecc71;box-shadow:0 0 0 1000px rgba(46,204,113,.28)}
   .scanframe.bad{border-color:#e74c3c;box-shadow:0 0 0 1000px rgba(231,76,60,.28)}
   .scanclose{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;border:0;font-size:14px}
+  .scantorch{position:absolute;top:8px;left:8px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;border:0;font-size:14px;display:none}
+  .scantorch.show{display:block}
+  .scantorch.on{background:#ffb84d;color:#3a2200}
   .scanhint{color:#fff;font-size:13px;padding:7px 10px;text-align:center;font-weight:600;background:#000}
   .svcfilter{display:flex;gap:6px;margin-bottom:8px}
   .svcfilter button{flex:1;padding:8px;border-radius:10px;border:1px solid #e3d2ff;background:#fff;color:#7a5ba8;font-weight:700;font-size:13px}
@@ -135,7 +138,7 @@
 <main>
   <section class="screen on" id="scr-issue">
     <div class="scanbox" id="scanbox-issue">
-      <div class="scancam"><video id="scanvideo-issue" playsinline muted autoplay></video><div class="scanframe"></div><button class="scanclose" id="scanclose-issue" type="button">✕</button></div>
+      <div class="scancam"><video id="scanvideo-issue" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-issue" type="button">🔦</button><button class="scanclose" id="scanclose-issue" type="button">✕</button></div>
       <div class="scanhint" id="scanhint-issue"></div>
     </div>
     <div class="searchrow">
@@ -157,7 +160,7 @@
       <button data-f="tez" type="button">Tezber</button>
     </div>
     <div class="scanbox" id="scanbox-stock">
-      <div class="scancam"><video id="scanvideo-stock" playsinline muted autoplay></video><div class="scanframe"></div><button class="scanclose" id="scanclose-stock" type="button">✕</button></div>
+      <div class="scancam"><video id="scanvideo-stock" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-stock" type="button">🔦</button><button class="scanclose" id="scanclose-stock" type="button">✕</button></div>
       <div class="scanhint" id="scanhint-stock"></div>
     </div>
     <div class="searchrow">
@@ -620,10 +623,35 @@
     getZxReader();
     return sharedStream;
   }
+  // Фонарик — общий для потока камеры (он один на всю страницу). Выключаем при закрытии
+  // сканера, чтобы не светил зря, пока карточка свёрнута.
+  let torchOn = false;
+  function torchTrack(){
+    const t = sharedStream && sharedStream.getVideoTracks()[0];
+    return t && t.readyState === 'live' ? t : null;
+  }
+  async function setTorch(on){
+    const t = torchTrack();
+    if (!t) return;
+    try { await t.applyConstraints({ advanced: [{ torch: on }] }); torchOn = on; }
+    catch (e) { /* не поддерживается этим телефоном — тихо игнорируем */ }
+  }
+  function torchSupported(){
+    const t = torchTrack();
+    if (!t || !t.getCapabilities) return false;
+    try { return !!t.getCapabilities().torch; } catch (e) { return false; }
+  }
+  function refreshTorchBtn(prefix){
+    const btn = document.getElementById('scantorch-' + prefix);
+    if (!btn) return;
+    btn.classList.toggle('show', torchSupported());
+    btn.classList.toggle('on', torchOn);
+  }
   async function stopScan(prefix){
     if (!camState || camState.prefix !== prefix) return;
     camState.stopped = true;
     if (camState.raf) cancelAnimationFrame(camState.raf);
+    if (torchOn) await setTorch(false);
     // поток камеры НЕ останавливаем (st.stream не трогаем) — он общий и живёт, пока
     // открыта страница, чтобы при следующем открытии не спрашивать разрешение заново
     const box = document.getElementById('scanbox-'+prefix);
@@ -655,6 +683,7 @@
     video.srcObject = stream;
     await video.play().catch(() => {});
     hint.textContent = 'Наведите камеру на штрихкод или QR-код';
+    refreshTorchBtn(prefix);
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     function flashFrame(ok){
@@ -714,12 +743,17 @@
   function wireScanner(prefix){
     const openBtn = document.getElementById('scanopen-' + prefix);
     const closeBtn = document.getElementById('scanclose-' + prefix);
+    const torchBtn = document.getElementById('scantorch-' + prefix);
     if (!openBtn) return;
     openBtn.addEventListener('click', () => {
       if (camState && camState.prefix === prefix) { stopScan(prefix); return; }
       startScan(prefix);
     });
     if (closeBtn) closeBtn.addEventListener('click', () => stopScan(prefix));
+    if (torchBtn) torchBtn.addEventListener('click', async () => {
+      await setTorch(!torchOn);
+      refreshTorchBtn(prefix);
+    });
   }
   wireScanner('issue');
   wireScanner('stock');
