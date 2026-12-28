@@ -129,11 +129,17 @@
   .nitem .neditrow input{width:100%}
   .nitem .neditbtns{display:flex;gap:7px}
   .stockaction{position:sticky;bottom:-16px;margin:12px -10px -16px;padding:8px 10px calc(8px + 16px);display:flex;gap:8px;background:#fff;border-top:1px solid #ececf1;box-shadow:0 -3px 10px #0001}
-  .issueaddbar{position:sticky;bottom:-16px;margin:12px -10px -16px;padding:8px 10px calc(8px + 16px);background:#fff;border-top:1px solid #ececf1;box-shadow:0 -3px 10px #0001}
-  .issueaddbar .bigbtn{width:100%;background:#a73afd}
-  .issueaddbar .bigbtn:disabled{background:#e3d2ff}
+  /* панель из 3 «слотов»-клиентов внизу экрана Выдачи. position:sticky (не fixed) держит её
+     внутри прокручиваемой области main — так её не перекрывают системные/браузерные кнопки
+     телефона снизу экрана; дополнительный env(safe-area-inset-bottom) — ещё запас на вырез/плашку. */
+  .slotbar{position:sticky;bottom:-16px;margin:12px -10px -16px;padding:8px 10px calc(8px + 16px + env(safe-area-inset-bottom, 0px));display:flex;gap:8px;background:#fff;border-top:1px solid #ececf1;box-shadow:0 -3px 10px #0001}
+  .slotbtn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:9px 4px;border-radius:14px;border:1.5px dashed #d8d8e0;background:#fafafd;font-size:11px;color:#9a9aa5;font-weight:700}
+  .slotbtn .ic{font-size:20px;line-height:1}
+  .slotbtn.filled{border:1.5px solid #e3d2ff;background:#f7f0ff;color:#6b2fb3}
+  .slotbtn.active{border:1.5px solid #a73afd;background:#a73afd;color:#fff}
+  .slotbtn.active.filled{background:#a73afd;color:#fff}
+  .slotbtn small{font-size:10px;font-weight:600;opacity:.85}
   .svc .head2{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-  .unpinbtn{flex:0 0 auto;background:#f1f1f5;border:0;border-radius:10px;width:30px;height:30px;font-size:15px;color:#6b6b78}
   .stockaction .listbtn{flex:0 0 auto;background:#f3e8ff;color:#7a1fd0;border:1px solid #e3d2ff;border-radius:10px;padding:0 12px;font-weight:700;font-size:13px}
   .stockaction .sendbtn{flex:1;background:#a73afd;color:#fff;border:0;border-radius:13px;font-weight:700;font-size:15px;padding:12px 6px}
   .stockaction .sendbtn:disabled{background:#e3d2ff}
@@ -184,10 +190,7 @@
       <div class="scanhint" id="scanhint-issue"></div>
     </div>
     <div id="issueOut"><div class="empty">Введите номер телефона клиента</div></div>
-    <div id="issuePinned"></div>
-    <div class="issueaddbar">
-      <button class="bigbtn" id="addClientBtn" type="button" disabled>+ Добавить клиента</button>
-    </div>
+    <div class="slotbar" id="issueSlotbar"></div>
   </section>
 
   <section class="screen" id="scr-stock">
@@ -430,9 +433,12 @@
     if (String((r.code||'') + ' ' + (r.track||'')).toLowerCase().includes(qRaw)) return true;
     return matchPhone(r, qRaw);
   }
-  // «Добавить клиента» — до 3 клиентов одновременно открыты на экране Выдачи (пока ищем/обслуживаем
-  // следующего, предыдущие не теряются). pinned — массив телефонов уже добавленных клиентов.
-  let pinned = [];
+  // 3 «слота»-клиента внизу экрана Выдачи — каждый хранит свой запрос (номер телефона), чтобы
+  // можно было держать открытыми до 3 клиентов и переключаться между ними кнопками снизу, не
+  // теряя предыдущего. slots[i] === '' — слот пуст; активный слот показан в поле поиска и
+  // в карточках по центру.
+  let slots = ['', '', ''];
+  let active = 0;
   function groupClients(records){
     // короткий запрос (например, последние 4 цифры) может случайно совпасть у РАЗНЫХ клиентов —
     // поэтому группируем не просто по системе (Kimigo/Tezber), а по самому клиенту внутри неё
@@ -447,7 +453,7 @@
     }
     return order.map(k => groups.get(k));
   }
-  function clientGroupHtml(g, gid, removable, fallbackPhone){
+  function clientGroupHtml(g, gid, fallbackPhone){
     g.items.sort((a, b) => {
       // сортируем по полке — сначала все посылки одной полки, потом следующей, чтобы не бегать
       // по складу туда-сюда; без полки — в конец (как на компьютере)
@@ -460,9 +466,7 @@
     const label = g.sys==='kim' ? 'Kimigo' : 'Tezber';
     const phone = g.phone || fallbackPhone || '';
     let html = '<div class="svc '+g.sys+'">';
-    html += '<div class="head2"><div><div class="cname">'+fmtName(g.name)+'</div><div class="cphone">'+fmtPhone(phone)+'</div></div>';
-    if (removable) html += '<button class="unpinbtn" data-unpin="'+gid+'" type="button" title="Убрать, не выдавая">✕</button>';
-    html += '</div>';
+    html += '<div class="head2"><div><div class="cname">'+fmtName(g.name)+'</div><div class="cphone">'+fmtPhone(phone)+'</div></div></div>';
     html += '<div class="head"><span class="chip'+(g.sys==='tez'?' tez':'')+'">'+label+'</span></div>';
     html += '<div class="countrow"><div class="n">'+g.items.length+' <small>посылка(и) к выдаче</small></div><label class="selall"><input type="checkbox" class="selallchk" data-gid="'+gid+'">Все</label></div><div class="plist">';
     g.items.forEach(r => { html += '<div class="pitem"><input type="checkbox" class="isschk" data-code="'+esc(r.code)+'" data-gid="'+gid+'"><div class="main"><span class="code">'+esc(r.code)+'</span><span class="meta">полка '+esc(r.shelf||'—')+'</span></div></div>'; });
@@ -517,90 +521,56 @@
       });
     });
   }
-  function updateAddBtn(freshCount){
-    const btn = document.getElementById('addClientBtn');
-    if (btn) btn.disabled = !(freshCount > 0 && pinned.length < 3);
-  }
-  function renderIssue(){
-    const qRaw = document.getElementById('iq').value.trim().toLowerCase();
-    const out = document.getElementById('issueOut');
-    if (qRaw.length < MIN_Q_LEN) {
-      out.innerHTML = '<div class="empty">Введите номер телефона клиента (или последние 4 цифры)</div>';
-      updateAddBtn(0);
-    } else {
-      try { renderIssueInner(qRaw, out); }
-      catch (e) { out.innerHTML = '<div class="empty">Ошибка поиска: ' + esc(e.message || String(e)) + '</div>'; updateAddBtn(0); }
-    }
-    renderPinned();
-  }
-  function renderIssueInner(qRaw, out){
-    const allFound = ALL.filter(r => matchPhone(r, qRaw));
-    const pinnedDigits = pinned.map(onlyDigits);
-    const fresh = allFound.filter(r => !pinnedDigits.includes(onlyDigits(r.phone)));
-    if (!fresh.length) {
-      out.innerHTML = allFound.length ? '<div class="empty">Этот клиент уже добавлен ниже ↓</div>' : '<div class="empty">Ничего не найдено</div>';
-      updateAddBtn(0);
-      return;
-    }
-    const groups = groupClients(fresh);
-    const pairs = groups.map((g, i) => ({ g, gid: 'f' + i }));
-    out.innerHTML = pairs.map(p => clientGroupHtml(p.g, p.gid, false, qRaw)).join('');
-    wireClientGroups(out, pairs, (g) => {
-      // если у этого запроса больше ничего не осталось ни в одной группе — очищаем поле поиска,
-      // чтобы сразу было готово под следующего; если что-то ещё осталось (второй сервис у того
-      // же клиента или другой клиент с тем же совпадением) — поле не трогаем
-      const stillHere = ALL.some((r) => matchPhone(r, qRaw));
-      if (!stillHere) document.getElementById('iq').value = '';
-      renderIssue();
-      stopScan('issue'); // выдача прошла — камера больше не нужна, закрываем сама
-    });
-    updateAddBtn(fresh.length);
-  }
-  function renderPinned(){
-    const wrap = document.getElementById('issuePinned');
-    if (!wrap) return;
-    const allPairs = [];
-    let html = '';
-    pinned.forEach((phone, pi) => {
-      const recs = ALL.filter(r => onlyDigits(r.phone) && onlyDigits(r.phone) === onlyDigits(phone));
-      if (!recs.length) return; // всё уже выдано — слот освободится ниже сам
-      const groups = groupClients(recs);
-      const pairs = groups.map((g, i) => ({ g, gid: 'p' + pi + '_' + i }));
-      allPairs.push(...pairs);
-      html += pairs.map(p => clientGroupHtml(p.g, p.gid, true, phone)).join('');
-    });
-    wrap.innerHTML = html;
-    wireClientGroups(wrap, allPairs, (g) => {
-      // после выдачи — если у этого телефона совсем ничего не осталось, освобождаем слот
-      const stillPhone = ALL.some(r => onlyDigits(r.phone) === onlyDigits(g.phone));
-      if (!stillPhone) pinned = pinned.filter(ph => onlyDigits(ph) !== onlyDigits(g.phone));
-      renderPinned();
-      renderIssue();
-      stopScan('issue');
-    });
-    wrap.querySelectorAll('.unpinbtn').forEach(b => b.addEventListener('click', () => {
-      const pi = parseInt(String(b.dataset.unpin).split('_')[0].slice(1), 10);
-      pinned.splice(pi, 1);
+  function last4(q){ const d = onlyDigits(q); return d.slice(-4); }
+  function renderSlotbar(){
+    const bar = document.getElementById('issueSlotbar');
+    if (!bar) return;
+    bar.innerHTML = slots.map((q, i) => {
+      const filled = q.trim().length >= MIN_Q_LEN;
+      const isActive = i === active;
+      const cls = 'slotbtn' + (filled ? ' filled' : '') + (isActive ? ' active' : '');
+      const body = filled ? '<div class="ic">👤</div><small>· ' + esc(last4(q)) + '</small>' : '<div class="ic">＋</div><small>добавить</small>';
+      return '<button type="button" class="'+cls+'" data-i="'+i+'">'+body+'</button>';
+    }).join('');
+    bar.querySelectorAll('.slotbtn').forEach(b => b.addEventListener('click', () => {
+      active = parseInt(b.dataset.i, 10);
       renderIssue();
     }));
   }
-  document.getElementById('iq').addEventListener('input', renderIssue);
-  document.getElementById('addClientBtn').addEventListener('click', () => {
-    const qRaw = document.getElementById('iq').value.trim().toLowerCase();
-    const pinnedDigits = pinned.map(onlyDigits);
-    const fresh = ALL.filter(r => matchPhone(r, qRaw) && !pinnedDigits.includes(onlyDigits(r.phone)));
-    if (!fresh.length) return;
-    const distinctPhones = [...new Set(fresh.map(r => r.phone).filter(Boolean))];
-    let added = 0;
-    for (const ph of distinctPhones) {
-      if (pinned.length >= 3) break;
-      pinned.push(ph);
-      added++;
+  function renderIssue(){
+    const iq = document.getElementById('iq');
+    iq.value = slots[active];
+    const qRaw = iq.value.trim().toLowerCase();
+    const out = document.getElementById('issueOut');
+    if (qRaw.length < MIN_Q_LEN) {
+      out.innerHTML = '<div class="empty">Введите номер телефона клиента (или последние 4 цифры)</div>';
+    } else {
+      try { renderIssueInner(qRaw, out); }
+      catch (e) { out.innerHTML = '<div class="empty">Ошибка поиска: ' + esc(e.message || String(e)) + '</div>'; }
     }
-    if (added < distinctPhones.length) toast('Добавлено ' + added + ' из ' + distinctPhones.length + ' — одновременно можно держать максимум 3 клиентов');
-    document.getElementById('iq').value = '';
+    renderSlotbar();
+  }
+  function renderIssueInner(qRaw, out){
+    const found = ALL.filter(r => matchPhone(r, qRaw));
+    if (!found.length) { out.innerHTML = '<div class="empty">Ничего не найдено</div>'; return; }
+    const groups = groupClients(found);
+    const pairs = groups.map((g, i) => ({ g, gid: 'g' + i }));
+    out.innerHTML = pairs.map(p => clientGroupHtml(p.g, p.gid, qRaw)).join('');
+    wireClientGroups(out, pairs, (g) => {
+      // если у этого слота больше ничего не осталось — освобождаем его (поле очищается,
+      // кнопка слота снизу возвращается к «＋ добавить»); если что-то ещё осталось (второй
+      // сервис у того же клиента или другой клиент с тем же совпадением) — слот не трогаем
+      const stillHere = ALL.some((r) => matchPhone(r, qRaw));
+      if (!stillHere) slots[active] = '';
+      renderIssue();
+      stopScan('issue'); // выдача прошла — камера больше не нужна, закрываем сама
+    });
+  }
+  document.getElementById('iq').addEventListener('input', (e) => {
+    slots[active] = e.target.value;
     renderIssue();
   });
+  renderSlotbar(); // чтобы кнопки слотов были видны сразу, не дожидаясь загрузки склада
 
   // --- СКЛАД: фильтр по сервису + поиск + выбор + отправка на выдачу ---
   let svcF = 'all';
@@ -825,12 +795,13 @@
   // выдать всё и не перепутать), а не новый поиск — иначе слетает карточка клиента.
   // Возвращаем { ok, msg }: ok=true — зелёная рамка, ok=false — красная.
   function applyScanIssue(code){
-    // ищем и среди текущего поиска, и среди уже добавленных (закреплённых) клиентов
-    const scope = document.getElementById('scr-issue');
-    const chk = findChk(scope, code);
+    // сканер отмечает посылку только у ВЫБРАННОГО (активного) слота-клиента — у неактивных
+    // слотов карточки сейчас даже не на экране, искать там нечего и не нужно
+    const out = document.getElementById('issueOut');
+    const chk = findChk(out, code);
     if (chk) { checkIt(chk); toast('✓ Проверено: ' + code); return { ok: true, msg: 'Отмечено: ' + code }; }
     const q = document.getElementById('iq').value.trim();
-    if (!q && !pinned.length) { toast('Сначала введите номер телефона клиента'); return { ok: false, msg: 'Сначала найдите клиента по телефону' }; }
+    if (!q) { toast('Сначала введите номер телефона клиента'); return { ok: false, msg: 'Сначала найдите клиента по телефону' }; }
     const row = ALL.find(r => r.code === code);
     if (row) { toast('⚠ Эта посылка не у этого клиента!'); return { ok: false, msg: '⚠ Не у этого клиента!' }; }
     toast('Код не найден на складе');
