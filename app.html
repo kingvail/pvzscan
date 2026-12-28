@@ -132,13 +132,17 @@
   /* панель из 3 «слотов»-клиентов внизу экрана Выдачи. position:sticky (не fixed) держит её
      внутри прокручиваемой области main — так её не перекрывают системные/браузерные кнопки
      телефона снизу экрана; дополнительный env(safe-area-inset-bottom) — ещё запас на вырез/плашку. */
-  .slotbar{position:sticky;bottom:-16px;margin:12px -10px -16px;padding:8px 10px calc(8px + 16px + env(safe-area-inset-bottom, 0px));display:flex;gap:8px;background:#fff;border-top:1px solid #ececf1;box-shadow:0 -3px 10px #0001}
-  .slotbtn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:9px 4px;border-radius:14px;border:1.5px dashed #d8d8e0;background:#fafafd;font-size:11px;color:#9a9aa5;font-weight:700}
-  .slotbtn .ic{font-size:20px;line-height:1}
+  /* не внутри прокручиваемого main, а отдельным блоком-сиблингом на уровне body (flex-колонка) —
+     поэтому всегда стоит у самого низа экрана, а не «прилипает» только когда контент длиннее
+     экрана. Видимость переключается вместе с вкладками (показан только на «Выдаче»). */
+  .slotbar{flex:0 0 auto;display:none;gap:6px;padding:5px 10px calc(5px + env(safe-area-inset-bottom, 0px));background:#fff;border-top:1px solid #ececf1;box-shadow:0 -3px 10px #0001}
+  .slotbar.on{display:flex}
+  .slotbtn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:5px 4px;border-radius:12px;border:1.5px dashed #d8d8e0;background:#fafafd;font-size:10px;color:#9a9aa5;font-weight:700}
+  .slotbtn .ic{font-size:15px;line-height:1}
   .slotbtn.filled{border:1.5px solid #e3d2ff;background:#f7f0ff;color:#6b2fb3}
   .slotbtn.active{border:1.5px solid #a73afd;background:#a73afd;color:#fff}
   .slotbtn.active.filled{background:#a73afd;color:#fff}
-  .slotbtn small{font-size:10px;font-weight:600;opacity:.85}
+  .slotbtn small{font-size:9px;font-weight:600;opacity:.85}
   .svc .head2{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
   .stockaction .listbtn{flex:0 0 auto;background:#f3e8ff;color:#7a1fd0;border:1px solid #e3d2ff;border-radius:10px;padding:0 12px;font-weight:700;font-size:13px}
   .stockaction .sendbtn{flex:1;background:#a73afd;color:#fff;border:0;border-radius:13px;font-weight:700;font-size:15px;padding:12px 6px}
@@ -190,7 +194,6 @@
       <div class="scanhint" id="scanhint-issue"></div>
     </div>
     <div id="issueOut"><div class="empty">Введите номер телефона клиента</div></div>
-    <div class="slotbar" id="issueSlotbar"></div>
   </section>
 
   <section class="screen" id="scr-stock">
@@ -244,6 +247,7 @@
     <div id="notesOut"></div>
   </section>
 </main>
+<div class="slotbar on" id="issueSlotbar"></div>
 <div class="modalbg" id="listModal">
   <div class="modalsheet">
     <div class="modalhead"><h3>Отмеченные посылки</h3><button class="modalclose" id="listModalClose" type="button">✕</button></div>
@@ -394,6 +398,7 @@
     document.querySelectorAll('.screen').forEach(x => x.classList.remove('on'));
     b.classList.add('on');
     document.getElementById(b.dataset.s).classList.add('on');
+    document.getElementById('issueSlotbar').classList.toggle('on', b.dataset.s === 'scr-issue');
     if (b.dataset.s === 'scr-notes') loadNotes();
     // уходим с другого экрана — гасим камеру, если она была включена там
     const activePrefix = b.dataset.s === 'scr-issue' ? 'issue' : b.dataset.s === 'scr-stock' ? 'stock' : b.dataset.s === 'scr-tacc' ? 'tacc' : null;
