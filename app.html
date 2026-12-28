@@ -408,16 +408,25 @@
   // номера показывает кучу случайных совпадений; зато последние 4 цифры (номера или трека) уже находят нужное
   // телефон в таблице хранится с дефисами ("701-218-04-70") — при поиске по цифрам дефисы не должны мешать
   const onlyDigits = (s) => String(s||'').replace(/\D/g, '');
+  // Кнопка «по телефону / по треку» переключает ТОЛЬКО клавиатуру ввода (удобство набора) —
+  // сам поиск всегда проверяет и код/трек, и цифры телефона одновременно, как на компьютере.
+  // Раньше кнопка ещё и ограничивала, ПО ЧЕМУ ищем — из-за этого, например, свежепринятая
+  // посылка Tezber без сохранённого номера телефона не находилась в режиме «по телефону»,
+  // хотя по треку находилась: это была ошибка, а не особенность, двух раздельных полей для
+  // поиска быть не должно.
+  function matchQuery(r, qRaw){
+    if (qRaw.length < MIN_Q_LEN) return false;
+    if (String((r.code||'') + ' ' + (r.track||'')).toLowerCase().includes(qRaw)) return true;
+    const qd = onlyDigits(qRaw);
+    return !!qd && String(onlyDigits(r.phone)||'').includes(qd);
+  }
   function renderIssue(){
     const qRaw = document.getElementById('iq').value.trim().toLowerCase();
-    const mode = document.getElementById('iq').dataset.mode || 'phone';
     const out = document.getElementById('issueOut');
     if (qRaw.length < MIN_Q_LEN) { out.innerHTML = '<div class="empty">Введите номер телефона клиента (или последние 4 цифры)</div>'; return; }
-    const q = mode === 'phone' ? onlyDigits(qRaw) : qRaw;
-    const field = mode === 'phone' ? (r => onlyDigits(r.phone)) : (r => r.code + ' ' + (r.track||''));
-    const found = ALL.filter(r => String(field(r)||'').toLowerCase().includes(q));
+    const found = ALL.filter(r => matchQuery(r, qRaw));
     if (!found.length) { out.innerHTML = '<div class="empty">Ничего не найдено</div>'; return; }
-    const name = found[0].name || '—', phoneShown = found[0].phone || q;
+    const name = found[0].name || '—', phoneShown = found[0].phone || qRaw;
     let html = '';
     ['kim','tez'].forEach(sys => {
       const items = found.filter(r => (sys==='tez') === (r.sys==='tez'));
@@ -493,13 +502,11 @@
   let svcF = 'all';
   function renderStock(){
     const qRaw = document.getElementById('sq').value.trim().toLowerCase();
-    const mode = document.getElementById('sq').dataset.mode || 'phone';
-    const field = mode === 'phone' ? (r => onlyDigits(r.phone)) : (r => r.code + ' ' + (r.track||''));
-    // короткий огрызок номера/трека (1-3 символа) ещё не ищем — слишком много случайных совпадений;
-    // с 4 символов (например, последние 4 цифры) уже ищем по вхождению в любом месте строки;
-    // для телефона дефисы в номере ("701-218-04-70") не должны мешать поиску по цифрам
-    const qOk = qRaw.length >= MIN_Q_LEN ? (mode === 'phone' ? onlyDigits(qRaw) : qRaw) : '';
-    let list = ALL.filter(r => !qOk || String(field(r)||'').toLowerCase().includes(qOk));
+    // поиск всегда идёт и по коду/треку, и по цифрам телефона сразу (см. matchQuery) —
+    // кнопка «по телефону/по треку» рядом с полем меняет только клавиатуру набора;
+    // короткий огрызок (1-3 символа, ещё не ищем — слишком много случайных совпадений) — просто
+    // показываем всё как есть, без фильтра, как и раньше
+    let list = ALL.filter(r => qRaw.length < MIN_Q_LEN || matchQuery(r, qRaw));
     if (svcF !== 'all') list = list.filter(r => (svcF==='tez') === (r.sys==='tez'));
     const kimAll = ALL.filter(r=>r.sys!=='tez').length, tezAll = ALL.filter(r=>r.sys==='tez').length;
     document.getElementById('sumbar').innerHTML =
