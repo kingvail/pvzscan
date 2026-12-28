@@ -31,7 +31,6 @@
   .iconbtn{flex:0 0 auto;width:36px;height:36px;border-radius:10px;border:1px solid #d8d8e2;background:#fff;font-size:15px}
   .iconbtn.on{background:#a73afd;border-color:#a73afd}
   .clearbtn{flex:0 0 auto;width:36px;height:36px;border-radius:10px;border:0;background:#ffeef0;color:#d6303f;font-size:15px;font-weight:700}
-  .gobtn{flex:0 0 auto;width:36px;height:36px;border-radius:10px;border:0;background:#eafbee;color:#1d9a4a;font-size:16px;font-weight:800}
   /* сканер — встроен прямо в страницу (не поверх, не отдельная вкладка), чтобы под ним
      оставалась видна остальная информация */
   .scanbox{display:none;border-radius:14px;background:#111;margin-bottom:8px;overflow:hidden}
@@ -183,7 +182,6 @@
         <button data-m="track" type="button">🔤</button>
       </div>
       <input id="iq" inputmode="numeric" pattern="[0-9]*" enterkeyhint="search" placeholder="номер телефона" autocomplete="off">
-      <button class="gobtn" id="iqGoBtn" type="button" title="Найти">✓</button>
       <button class="clearbtn" data-for="iq" type="button" title="Очистить">✕</button>
     </div>
     <button class="scanbigbtn" id="scanopen-issue" type="button"><span class="ic">📷</span> Сканировать</button>
@@ -579,16 +577,14 @@
   }
   // Поиск на Выдаче запускается не сразу на каждый введённый символ (иначе по первым же цифрам
   // показывался «примерный» клиент — случайное совпадение, а номер ещё не дописан), а через
-  // небольшую паузу после того, как набор остановился (как будто номер дописан) — плюс кнопка ✓
-  // и Enter/«Done» дают искать сразу, не дожидаясь паузы. На «галочку» в системной панели
-  // клавиатуры (над клавишами) полагаться нельзя — на разных телефонах она ведёт себя по-разному
-  // и не всегда шлёт событие, которое можно поймать из кода страницы.
+  // небольшую паузу после того, как набор остановился (как будто номер дописан) — плюс
+  // Enter/«Done» ищут сразу, не дожидаясь паузы.
   let issueDebounce = null;
   document.getElementById('iq').addEventListener('input', (e) => {
     slots[active] = e.target.value;
     renderSlotbar(); // только обновляем подпись на кнопке слота — карточки не трогаем
     document.getElementById('issueOut').innerHTML = e.target.value.trim()
-      ? '<div class="empty">Дописали номер? Нажмите ✓ (или подождите секунду)</div>'
+      ? '<div class="empty">Ищу…</div>'
       : '<div class="empty">Введите номер телефона клиента</div>';
     clearTimeout(issueDebounce);
     issueDebounce = setTimeout(renderIssue, 700);
@@ -596,7 +592,6 @@
   document.getElementById('iq').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); clearTimeout(issueDebounce); renderIssue(); document.getElementById('iq').blur(); }
   });
-  document.getElementById('iqGoBtn').addEventListener('click', () => { clearTimeout(issueDebounce); renderIssue(); document.getElementById('iq').blur(); });
   document.getElementById('iq').addEventListener('blur', () => { clearTimeout(issueDebounce); renderIssue(); });
   renderSlotbar(); // чтобы кнопки слотов были видны сразу, не дожидаясь загрузки склада
 
