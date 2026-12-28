@@ -426,49 +426,61 @@
     if (qRaw.length < MIN_Q_LEN) { out.innerHTML = '<div class="empty">Введите номер телефона клиента (или последние 4 цифры)</div>'; return; }
     const found = ALL.filter(r => matchQuery(r, qRaw));
     if (!found.length) { out.innerHTML = '<div class="empty">Ничего не найдено</div>'; return; }
-    const name = found[0].name || '—', phoneShown = found[0].phone || qRaw;
+    // короткий запрос (например, последние 4 цифры) может случайно совпасть у РАЗНЫХ клиентов —
+    // поэтому группируем не просто по системе (Kimigo/Tezber), а по самому клиенту внутри неё
+    // (имя+телефон), иначе чужие посылки подписывались бы именем первого найденного клиента
+    const groups = new Map(); // gid -> { sys, name, phone, items }
+    const byKey = new Map(); // ckey -> gid, только для группировки при построении
+    let gseq = 0;
+    for (const r of found) {
+      const sys = r.sys === 'tez' ? 'tez' : 'kim';
+      const ckey = sys + '|' + (r.phone||'') + '|' + (r.name||'');
+      let gid = byKey.get(ckey);
+      if (!gid) { gid = 'g' + (gseq++); byKey.set(ckey, gid); groups.set(gid, { sys, name: r.name || '—', phone: r.phone || qRaw, items: [] }); }
+      groups.get(gid).items.push(r);
+    }
     let html = '';
-    ['kim','tez'].forEach(sys => {
-      const items = found.filter(r => (sys==='tez') === (r.sys==='tez'));
-      if (!items.length) return;
+    for (const [gid, g] of groups) {
       // сортируем по полке — сначала все посылки одной полки, потом следующей, чтобы не бегать
       // по складу туда-сюда; без полки — в конец (как на компьютере)
-      items.sort((a, b) => {
+      g.items.sort((a, b) => {
         const sa = a.shelf || '', sb = b.shelf || '';
         if (!sa && !sb) return 0;
         if (!sa) return 1;
         if (!sb) return -1;
         return sa.localeCompare(sb, 'ru', { numeric: true, sensitivity: 'base' });
       });
-      const label = sys==='kim' ? 'Kimigo' : 'Tezber';
-      html += '<div class="svc '+sys+'"><div class="cname">'+fmtName(name)+'</div><div class="cphone">'+fmtPhone(phoneShown)+'</div>';
-      html += '<div class="head"><span class="chip'+(sys==='tez'?' tez':'')+'">'+label+'</span></div>';
-      html += '<div class="countrow"><div class="n">'+items.length+' <small>посылка(и) к выдаче</small></div><label class="selall"><input type="checkbox" class="selallchk" data-sys="'+sys+'">Все</label></div><div class="plist">';
-      items.forEach(r => { html += '<div class="pitem"><input type="checkbox" class="isschk" data-code="'+esc(r.code)+'" data-sys="'+sys+'"><div class="main"><span class="code">'+esc(r.code)+'</span><span class="meta">полка '+esc(r.shelf||'—')+'</span></div></div>'; });
-      html += '</div><div class="issuerow"><button class="bigbtn issuebtn" data-sys="'+sys+'" type="button">Выдать в '+label+' (0)</button></div></div>';
-    });
+      const label = g.sys==='kim' ? 'Kimigo' : 'Tezber';
+      html += '<div class="svc '+g.sys+'"><div class="cname">'+fmtName(g.name)+'</div><div class="cphone">'+fmtPhone(g.phone)+'</div>';
+      html += '<div class="head"><span class="chip'+(g.sys==='tez'?' tez':'')+'">'+label+'</span></div>';
+      html += '<div class="countrow"><div class="n">'+g.items.length+' <small>посылка(и) к выдаче</small></div><label class="selall"><input type="checkbox" class="selallchk" data-gid="'+gid+'">Все</label></div><div class="plist">';
+      g.items.forEach(r => { html += '<div class="pitem"><input type="checkbox" class="isschk" data-code="'+esc(r.code)+'" data-gid="'+gid+'"><div class="main"><span class="code">'+esc(r.code)+'</span><span class="meta">полка '+esc(r.shelf||'—')+'</span></div></div>'; });
+      html += '</div><div class="issuerow"><button class="bigbtn issuebtn" data-gid="'+gid+'" type="button">Выдать в '+label+' (0)</button></div></div>';
+    }
     out.innerHTML = html;
-    function syncIssueBtn(sys){
-      const label = sys==='kim' ? 'Kimigo' : 'Tezber';
-      const n = out.querySelectorAll('.isschk[data-sys="'+sys+'"]:checked').length;
-      const b = out.querySelector('.issuebtn[data-sys="'+sys+'"]');
+    function syncIssueBtn(gid){
+      const g = groups.get(gid); if (!g) return;
+      const label = g.sys==='kim' ? 'Kimigo' : 'Tezber';
+      const n = out.querySelectorAll('.isschk[data-gid="'+gid+'"]:checked').length;
+      const b = out.querySelector('.issuebtn[data-gid="'+gid+'"]');
       if (b) b.textContent = 'Выдать в '+label+' ('+n+')';
     }
     out.querySelectorAll('.selallchk').forEach(sa => sa.addEventListener('change', () => {
-      out.querySelectorAll('.isschk[data-sys="'+sa.dataset.sys+'"]').forEach(c => c.checked = sa.checked);
-      syncIssueBtn(sa.dataset.sys);
+      out.querySelectorAll('.isschk[data-gid="'+sa.dataset.gid+'"]').forEach(c => c.checked = sa.checked);
+      syncIssueBtn(sa.dataset.gid);
     }));
-    out.querySelectorAll('.isschk').forEach(c => c.addEventListener('change', () => syncIssueBtn(c.dataset.sys)));
+    out.querySelectorAll('.isschk').forEach(c => c.addEventListener('change', () => syncIssueBtn(c.dataset.gid)));
     out.querySelectorAll('.issuebtn').forEach(b => b.addEventListener('click', async () => {
       if (b.disabled) return; // защита от «тыкаю по несколько раз» — пока идёт отправка, повторный тап игнорируем
-      const sys = b.dataset.sys;
-      const codes = Array.from(out.querySelectorAll('.isschk[data-sys="'+sys+'"]:checked')).map(c => c.dataset.code);
+      const gid = b.dataset.gid, g = groups.get(gid); if (!g) return;
+      const sys = g.sys;
+      const codes = Array.from(out.querySelectorAll('.isschk[data-gid="'+gid+'"]:checked')).map(c => c.dataset.code);
       if (!codes.length) { toast('Отметьте хотя бы одну посылку'); return; }
       b.disabled = true;
       b.classList.add('issuebtn-sending');
       b.textContent = '⏳ Отправляю…';
       try {
-        await call('push', ['phone-to-desktop', { action:'issue', sys, codes, phone: phoneShown }]);
+        await call('push', ['phone-to-desktop', { action:'issue', sys, codes, phone: g.phone }]);
         // не ждём компьютер — как с выдачей со склада: отметили и пошли дальше,
         // а когда сайт подтвердит, это станет видно при следующей сверке склада.
         // Если Tezber попросит способ оплаты — это останется ждать человека за компьютером,
@@ -481,10 +493,10 @@
         b.textContent = '✓ Принято, обработка идёт…';
         await new Promise((r) => setTimeout(r, 900)); // дать увидеть подтверждение, прежде чем список перерисуется
         ALL = ALL.filter((r) => !codes.includes(r.code));
-        // если у этого клиента больше ничего не осталось (ни в Kimigo, ни в Tezber) — очищаем поле
-        // поиска, чтобы сразу было готово под следующего; если что-то ещё осталось (второй сервис
-        // у того же клиента) — поле не трогаем, чтобы не потерять из виду оставшиеся посылки
-        const stillHere = ALL.some((r) => String(field(r) || '').toLowerCase().includes(q));
+        // если у этого запроса больше ничего не осталось ни в одной группе — очищаем поле поиска,
+        // чтобы сразу было готово под следующего; если что-то ещё осталось (второй сервис у того
+        // же клиента или другой клиент с тем же совпадением) — поле не трогаем
+        const stillHere = ALL.some((r) => matchQuery(r, qRaw));
         if (!stillHere) document.getElementById('iq').value = '';
         renderIssue();
         stopScan('issue'); // выдача прошла — камера больше не нужна, закрываем сама
@@ -492,7 +504,7 @@
         toast('Не отправилось: ' + err.message);
         b.disabled = false;
         b.classList.remove('issuebtn-sending');
-        syncIssueBtn(sys);
+        syncIssueBtn(gid);
       }
     }));
   }
