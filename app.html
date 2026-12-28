@@ -591,6 +591,10 @@
     if (e.key === 'Enter') { e.preventDefault(); renderIssue(); document.getElementById('iq').blur(); }
   });
   document.getElementById('iqGoBtn').addEventListener('click', () => { renderIssue(); document.getElementById('iq').blur(); });
+  // на некоторых телефонах у цифровой клавиатуры есть своя галочка «Готово» в системной
+  // панели над клавиатурой — она не шлёт Enter, а просто убирает клавиатуру (blur), поэтому
+  // запускаем поиск и по уходу фокуса с поля тоже
+  document.getElementById('iq').addEventListener('blur', () => renderIssue());
   renderSlotbar(); // чтобы кнопки слотов были видны сразу, не дожидаясь загрузки склада
 
   // --- СКЛАД: фильтр по сервису + поиск + выбор + отправка на выдачу ---
