@@ -577,24 +577,27 @@
       stopScan('issue'); // выдача прошла — камера больше не нужна, закрываем сама
     });
   }
-  // Поиск на Выдаче запускается только по кнопке ✓ (или Enter/«Done» на клавиатуре с буквами) —
-  // а не на каждый введённый символ: иначе по первым же цифрам показывался «примерный» клиент
-  // (случайное совпадение), а номер ещё не дописан до конца, что сбивало с толку.
+  // Поиск на Выдаче запускается не сразу на каждый введённый символ (иначе по первым же цифрам
+  // показывался «примерный» клиент — случайное совпадение, а номер ещё не дописан), а через
+  // небольшую паузу после того, как набор остановился (как будто номер дописан) — плюс кнопка ✓
+  // и Enter/«Done» дают искать сразу, не дожидаясь паузы. На «галочку» в системной панели
+  // клавиатуры (над клавишами) полагаться нельзя — на разных телефонах она ведёт себя по-разному
+  // и не всегда шлёт событие, которое можно поймать из кода страницы.
+  let issueDebounce = null;
   document.getElementById('iq').addEventListener('input', (e) => {
     slots[active] = e.target.value;
     renderSlotbar(); // только обновляем подпись на кнопке слота — карточки не трогаем
     document.getElementById('issueOut').innerHTML = e.target.value.trim()
-      ? '<div class="empty">Дописали номер? Нажмите ✓</div>'
+      ? '<div class="empty">Дописали номер? Нажмите ✓ (или подождите секунду)</div>'
       : '<div class="empty">Введите номер телефона клиента</div>';
+    clearTimeout(issueDebounce);
+    issueDebounce = setTimeout(renderIssue, 700);
   });
   document.getElementById('iq').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); renderIssue(); document.getElementById('iq').blur(); }
+    if (e.key === 'Enter') { e.preventDefault(); clearTimeout(issueDebounce); renderIssue(); document.getElementById('iq').blur(); }
   });
-  document.getElementById('iqGoBtn').addEventListener('click', () => { renderIssue(); document.getElementById('iq').blur(); });
-  // на некоторых телефонах у цифровой клавиатуры есть своя галочка «Готово» в системной
-  // панели над клавиатурой — она не шлёт Enter, а просто убирает клавиатуру (blur), поэтому
-  // запускаем поиск и по уходу фокуса с поля тоже
-  document.getElementById('iq').addEventListener('blur', () => renderIssue());
+  document.getElementById('iqGoBtn').addEventListener('click', () => { clearTimeout(issueDebounce); renderIssue(); document.getElementById('iq').blur(); });
+  document.getElementById('iq').addEventListener('blur', () => { clearTimeout(issueDebounce); renderIssue(); });
   renderSlotbar(); // чтобы кнопки слотов были видны сразу, не дожидаясь загрузки склада
 
   // --- СКЛАД: фильтр по сервису + поиск + выбор + отправка на выдачу ---
