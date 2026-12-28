@@ -408,23 +408,24 @@
   // номера показывает кучу случайных совпадений; зато последние 4 цифры (номера или трека) уже находят нужное
   // телефон в таблице хранится с дефисами ("701-218-04-70") — при поиске по цифрам дефисы не должны мешать
   const onlyDigits = (s) => String(s||'').replace(/\D/g, '');
-  // Кнопка «по телефону / по треку» переключает ТОЛЬКО клавиатуру ввода (удобство набора) —
-  // сам поиск всегда проверяет и код/трек, и цифры телефона одновременно, как на компьютере.
-  // Раньше кнопка ещё и ограничивала, ПО ЧЕМУ ищем — из-за этого, например, свежепринятая
-  // посылка Tezber без сохранённого номера телефона не находилась в режиме «по телефону»,
-  // хотя по треку находилась: это была ошибка, а не особенность, двух раздельных полей для
-  // поиска быть не должно.
+  // На «Выдаче» ищем клиента ТОЛЬКО по номеру телефона (так и должно быть — оператор знает
+  // номер, а не код посылки); на «Складе» — и по номеру, и по последним цифрам трек-номера/кода
+  // (там просто листают склад и ищут посылку как получится).
+  function matchPhone(r, qRaw){
+    if (qRaw.length < MIN_Q_LEN) return false;
+    const qd = onlyDigits(qRaw);
+    return !!qd && String(onlyDigits(r.phone)||'').includes(qd);
+  }
   function matchQuery(r, qRaw){
     if (qRaw.length < MIN_Q_LEN) return false;
     if (String((r.code||'') + ' ' + (r.track||'')).toLowerCase().includes(qRaw)) return true;
-    const qd = onlyDigits(qRaw);
-    return !!qd && String(onlyDigits(r.phone)||'').includes(qd);
+    return matchPhone(r, qRaw);
   }
   function renderIssue(){
     const qRaw = document.getElementById('iq').value.trim().toLowerCase();
     const out = document.getElementById('issueOut');
     if (qRaw.length < MIN_Q_LEN) { out.innerHTML = '<div class="empty">Введите номер телефона клиента (или последние 4 цифры)</div>'; return; }
-    const found = ALL.filter(r => matchQuery(r, qRaw));
+    const found = ALL.filter(r => matchPhone(r, qRaw));
     if (!found.length) { out.innerHTML = '<div class="empty">Ничего не найдено</div>'; return; }
     // короткий запрос (например, последние 4 цифры) может случайно совпасть у РАЗНЫХ клиентов —
     // поэтому группируем не просто по системе (Kimigo/Tezber), а по самому клиенту внутри неё
@@ -496,7 +497,7 @@
         // если у этого запроса больше ничего не осталось ни в одной группе — очищаем поле поиска,
         // чтобы сразу было готово под следующего; если что-то ещё осталось (второй сервис у того
         // же клиента или другой клиент с тем же совпадением) — поле не трогаем
-        const stillHere = ALL.some((r) => matchQuery(r, qRaw));
+        const stillHere = ALL.some((r) => matchPhone(r, qRaw));
         if (!stillHere) document.getElementById('iq').value = '';
         renderIssue();
         stopScan('issue'); // выдача прошла — камера больше не нужна, закрываем сама
