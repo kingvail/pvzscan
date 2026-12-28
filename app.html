@@ -425,6 +425,10 @@
     const qRaw = document.getElementById('iq').value.trim().toLowerCase();
     const out = document.getElementById('issueOut');
     if (qRaw.length < MIN_Q_LEN) { out.innerHTML = '<div class="empty">Введите номер телефона клиента (или последние 4 цифры)</div>'; return; }
+    try { renderIssueInner(qRaw, out); }
+    catch (e) { out.innerHTML = '<div class="empty">Ошибка поиска: ' + esc(e.message || String(e)) + '</div>'; }
+  }
+  function renderIssueInner(qRaw, out){
     const found = ALL.filter(r => matchPhone(r, qRaw));
     if (!found.length) { out.innerHTML = '<div class="empty">Ничего не найдено</div>'; return; }
     // короткий запрос (например, последние 4 цифры) может случайно совпасть у РАЗНЫХ клиентов —
@@ -445,7 +449,7 @@
       // сортируем по полке — сначала все посылки одной полки, потом следующей, чтобы не бегать
       // по складу туда-сюда; без полки — в конец (как на компьютере)
       g.items.sort((a, b) => {
-        const sa = a.shelf || '', sb = b.shelf || '';
+        const sa = String(a.shelf || ''), sb = String(b.shelf || '');
         if (!sa && !sb) return 0;
         if (!sa) return 1;
         if (!sb) return -1;
