@@ -639,20 +639,35 @@
     document.getElementById('svcfilter').querySelectorAll('button').forEach(x => x.classList.remove('on'));
     b.classList.add('on'); svcF = b.dataset.f; renderStock();
   }));
-  document.getElementById('stocksend').addEventListener('click', async function(){
+  // «Отправить на выдачу» со Склада саму выдачу не оформляет — переносит отмеченных клиентов
+  // в один из 3 слотов на Выдаче (по номеру телефона), чтобы довыдать их уже оттуда обычным
+  // способом (кнопка «Выдать» там и реально шлёт posылки на выдачу).
+  document.getElementById('stocksend').addEventListener('click', function(){
     const checked = Array.from(document.querySelectorAll('.stockchk:checked'));
     if (!checked.length) return;
-    const bySys = {};
-    checked.forEach(c => { (bySys[c.dataset.sys] = bySys[c.dataset.sys] || []).push(c.dataset.code); });
-    this.disabled = true;
-    try {
-      for (const sys in bySys) await call('push', ['phone-to-desktop', { action:'issue', sys, codes: bySys[sys] }]);
-      toast('Поставлено в очередь на выдачу (' + checked.length + ').');
-      checked.forEach(c => c.checked = false);
-    } catch (err) {
-      toast('Не отправилось: ' + err.message);
-    } finally {
-      updateStockCount();
+    const rows = checked.map(c => ALL.find(r => r.code === c.dataset.code && (c.dataset.sys==='tez') === (r.sys==='tez'))).filter(Boolean);
+    const withPhone = rows.filter(r => r.phone);
+    const noPhoneCount = rows.length - withPhone.length;
+    const distinctPhones = [...new Set(withPhone.map(r => r.phone))];
+    if (!distinctPhones.length) { toast('У отмеченного нет номера телефона — добавьте клиента на Выдаче вручную'); return; }
+    let placed = 0, firstSlot = -1;
+    for (const ph of distinctPhones) {
+      const already = slots.findIndex(s => onlyDigits(s) === onlyDigits(ph));
+      if (already >= 0) { if (firstSlot < 0) firstSlot = already; continue; } // этот клиент уже открыт в одном из слотов
+      const free = slots.findIndex(s => !s.trim());
+      if (free < 0) break; // свободных слотов не осталось
+      slots[free] = ph;
+      if (firstSlot < 0) firstSlot = free;
+      placed++;
+    }
+    if (placed < distinctPhones.length) toast('Занято слотов: ' + placed + ' из ' + distinctPhones.length + ' — на Выдаче одновременно можно держать максимум 3 клиентов');
+    else if (noPhoneCount) toast('Часть отмеченного без номера телефона не перенесена (' + noPhoneCount + ')');
+    checked.forEach(c => c.checked = false);
+    updateStockCount();
+    if (firstSlot >= 0) {
+      active = firstSlot;
+      document.querySelector('nav button[data-s="scr-issue"]').click();
+      renderIssue();
     }
   });
 
