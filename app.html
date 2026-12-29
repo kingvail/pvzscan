@@ -62,6 +62,11 @@
   .svcfilter{display:flex;gap:6px;margin-bottom:8px}
   .svcfilter button{flex:1;padding:8px;border-radius:10px;border:1px solid #e3d2ff;background:#fff;color:#7a5ba8;font-weight:700;font-size:13px}
   .svcfilter button.on{background:#a73afd;border-color:#a73afd;color:#fff}
+  .acchips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:9px}
+  .acchips:empty{display:none}
+  .acchip{padding:9px 14px;border:1.5px solid #e3d2ff;border-radius:11px;background:#fff;color:#7a5ba8;font-weight:700;font-size:14px}
+  .acchip small{font-weight:600;opacity:.7;margin-left:5px}
+  .acchip.on{background:#a73afd;border-color:#a73afd;color:#fff}
   .sumbar{display:flex;flex-direction:column;gap:5px;margin-bottom:9px}
   .sumitem{font-size:13px;font-weight:700;padding:7px 10px;border-radius:10px;display:flex;justify-content:space-between}
   .sumitem.kim{background:#ffe2b8;color:#a14a00}
@@ -236,8 +241,9 @@
 
     <div id="rxKimBlock" style="display:none">
       <div class="tacchead" id="kacchead">Полка не выбрана</div>
+      <div class="acchips" id="kaccchips"></div>
       <div class="nnrow1" style="margin-bottom:8px">
-        <input id="kaccshelf" type="text" placeholder="Код полки, например V_ или V1212" autocomplete="off">
+        <input id="kaccshelf" type="text" placeholder="Другой код полки" autocomplete="off">
         <button class="bigbtn" id="kaccshelfgo" type="button">Выбрать</button>
       </div>
       <button class="scanbigbtn" id="scanopen-kacc" type="button"><span class="ic">📷</span> Сканировать посылку</button>
@@ -1158,6 +1164,7 @@
     if (v === rxSys) return;
     if (camState && (camState.prefix === 'tacc' || camState.prefix === 'kacc')) stopScan(camState.prefix); // при смене режима камера от другого режима не нужна
     rxSys = v; localStorage.setItem('pvz_rx_sys', v); rxApply();
+    if (v === 'kim') kaccLoadShelves(); // список полок может устареть, пока не смотрели на этот экран — обновим при каждом заходе
   }
   { const sw = document.getElementById('rxswitch'); if (sw) sw.addEventListener('click', (e) => { const b = e.target.closest('[data-rx]'); if (b) rxSet(b.dataset.rx); }); }
   rxApply();
@@ -1256,7 +1263,7 @@
     while (el.children.length > 30) el.removeChild(el.lastChild);
     return row;
   }
-  async function pollKaccResult(id, row, isShelf){
+  async function pollKaccResult(id, row, isShelf, rawCode){
     try {
       const started = Date.now();
       let said = false;
@@ -1272,11 +1279,11 @@
         row.className = 'tlog-item ' + (ok ? 'ok' : 'err');
         row.querySelector('.ttext').textContent = result || (ok ? 'Готово' : 'Ошибка');
         if (ok) {
-          if (isShelf) { kaccShelf = (result.replace(/^Полка выбрана:\s*/i, '') || kaccShelf).trim(); kaccCount = 0; playCellOpenTone(); }
+          if (isShelf) { kaccShelf = (result.replace(/^Полка выбрана:\s*/i, '') || kaccShelf).trim(); kaccShelfCode = rawCode; kaccCount = 0; playCellOpenTone(); }
           else { kaccCount++; playTzOkSound(); }
           if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (e) {}
         } else if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
-        kaccSetHead();
+        kaccSetHead(); kaccRenderChips();
         return;
       }
       row.className = 'tlog-item err';
@@ -1297,9 +1304,25 @@
       if (row) { row.className = 'tlog-item err'; row.querySelector('.ttext').textContent = 'Не отправилось: ' + err.message; }
       return { ok: false, msg: 'Не отправилось: ' + err.message };
     }
-    if (row) pollKaccResult(pushed.id, row, isShelf); else { kaccBusy = false; kaccSetHead(); }
+    if (row) pollKaccResult(pushed.id, row, isShelf, code); else { kaccBusy = false; kaccSetHead(); }
     return { ok: true, msg: isShelf ? 'Выбираю полку…' : 'Отправлено, ждём ответ сайта…' };
   }
+  // кнопки быстрого выбора полки — тот же список, что компьютер показывает в своей «Приёмке
+  // Kimigo» (счётчик посылок с сайта), чтобы не печатать код полки руками
+  let kaccShelfCode = '', kaccShelves = [];
+  function kaccRenderChips(){
+    const box = document.getElementById('kaccchips');
+    if (!box) return;
+    box.innerHTML = kaccShelves.map((x) => '<button class="acchip'+(kaccShelfCode && String(x.name).toUpperCase() === String(kaccShelfCode).toUpperCase() ? ' on' : '')+'" data-kshelf="'+esc(x.name)+'">'+esc(x.name)+(x.n !== '' && x.n != null ? '<small>'+esc(x.n)+'</small>' : '')+'</button>').join('');
+  }
+  async function kaccLoadShelves(){
+    try {
+      const j = await call('getShelves', []);
+      kaccShelves = (j && j.rows) || [];
+      kaccRenderChips();
+    } catch (err) { /* нет связи — просто не покажем кнопки в этот раз, можно ввести код вручную */ }
+  }
+  { const box = document.getElementById('kaccchips'); if (box) box.addEventListener('click', (e) => { const b = e.target.closest('[data-kshelf]'); if (b && !kaccBusy) kaccSend('shelf', b.dataset.kshelf, true); }); }
   async function applyScanKacc(code){
     if (!kaccShelf) { const h = document.getElementById('kacchead'); if (h) h.textContent = 'Сначала укажите полку выше'; return { ok: false, msg: 'Сначала укажите полку выше' }; }
     return kaccSend('parcel', code, false);
@@ -1311,6 +1334,7 @@
   }
   wireScanner('kacc');
   kaccSetHead();
+  if (rxSys === 'kim') kaccLoadShelves();
   wireScanner('tacc');
   taccSetHead();
   window.addEventListener('pagehide', () => {
