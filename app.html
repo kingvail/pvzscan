@@ -511,27 +511,66 @@
         btn.disabled = true;
         btn.classList.add('issuebtn-sending');
         btn.textContent = '⏳ Отправляю…';
+        let pushRes;
         try {
-          await call('push', ['phone-to-desktop', { action:'issue', sys: g.sys, codes, phone: g.phone }]);
-          // не ждём компьютер — как с выдачей со склада: отметили и пошли дальше,
-          // а когда сайт подтвердит, это станет видно при следующей сверке склада.
-          // Если Tezber попросит способ оплаты — это останется ждать человека за компьютером,
-          // он увидит и нажмёт там, когда сможет.
-          toast('✓ Принято в выдачу (' + codes.length + ')');
-          if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (e) {}
-          playSuccessSound();
-          btn.classList.remove('issuebtn-sending');
-          btn.classList.add('issuebtn-ok');
-          btn.textContent = '✓ Принято, обработка идёт…';
-          await new Promise((r) => setTimeout(r, 900)); // дать увидеть подтверждение, прежде чем список перерисуется
-          ALL = ALL.filter((r) => !codes.includes(r.code));
-          afterIssue(g);
+          pushRes = await call('push', ['phone-to-desktop', { action:'issue', sys: g.sys, codes, phone: g.phone }]);
         } catch (err) {
           toast('Не отправилось: ' + err.message);
           btn.disabled = false;
           btn.classList.remove('issuebtn-sending');
           syncBtn(gid, g);
+          return;
         }
+        // Раньше здесь сразу считали успехом и расходились — а если панель на компьютере была
+        // закрыта или не успела забрать команду, человек видел «✓ Принято», а на сайте ничего
+        // не происходило, и узнавал об этом не сразу. Теперь дожидаемся настоящего ответа
+        // компьютера (до ~3.5 минут — именно столько ему отведено на поиск + саму выдачу) и
+        // показываем РЕАЛЬНЫЙ результат, а не предположение.
+        btn.textContent = '⏳ Жду компьютер…';
+        const id = pushRes && pushRes.id;
+        let final = null;
+        if (id) {
+          const deadline = Date.now() + 210000;
+          while (Date.now() < deadline) {
+            await new Promise((r) => setTimeout(r, 1500));
+            let row;
+            try { row = (await call('queueGet', [id])).row; } catch (e) { continue; }
+            if (row && (row.status === 'done' || row.status === 'error' || row.status === 'skipped')) { final = row; break; }
+          }
+        }
+        if (!final) {
+          toast('Компьютер не подтвердил за отведённое время — проверьте на компьютере, открыта ли панель');
+          btn.disabled = false;
+          btn.classList.remove('issuebtn-sending');
+          syncBtn(gid, g);
+          return;
+        }
+        if (final.status !== 'done') {
+          toast('✗ Не выдано: ' + (final.result || 'ошибка на компьютере'));
+          btn.disabled = false;
+          btn.classList.remove('issuebtn-sending');
+          syncBtn(gid, g);
+          return;
+        }
+        // status === 'done' — результат по каждой посылке приходит строкой вида
+        // «КОД:ok (сообщение); КОД2:err (сообщение)» — разбираем, что реально выдалось
+        const perCode = {};
+        String(final.result || '').split(';').forEach((part) => {
+          const m = part.trim().match(/^(.+?):(\w+)/);
+          if (m) perCode[m[1]] = m[2];
+        });
+        const okCodes = codes.filter((c) => !['err', 'unk'].includes(perCode[c]));
+        const badCodes = codes.filter((c) => ['err', 'unk'].includes(perCode[c]));
+        if (!badCodes.length) toast('✓ Выдано (' + okCodes.length + ')');
+        else if (okCodes.length) toast('✓ Выдано ' + okCodes.length + ' из ' + codes.length + ' — не выдано: ' + badCodes.join(', '));
+        else toast('✗ Не выдано ни одной: ' + badCodes.join(', '));
+        if (okCodes.length) { if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (e) {} playSuccessSound(); }
+        btn.classList.remove('issuebtn-sending');
+        btn.classList.add('issuebtn-ok');
+        btn.textContent = okCodes.length ? '✓ Выдано' : '✗ Ошибка';
+        await new Promise((r) => setTimeout(r, 900)); // дать увидеть подтверждение, прежде чем список перерисуется
+        ALL = ALL.filter((r) => !okCodes.includes(r.code));
+        afterIssue(g);
       });
     });
   }
