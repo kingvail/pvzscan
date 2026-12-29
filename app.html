@@ -176,7 +176,6 @@
   <button class="on" data-s="scr-issue" type="button"><span class="ic">📤</span><span class="lb">Выдача</span></button>
   <button data-s="scr-stock" type="button"><span class="ic">📦</span><span class="lb">Склад</span></button>
   <button data-s="scr-tacc" type="button"><span class="ic">📥</span><span class="lb">Приёмка</span></button>
-  <button data-s="scr-kacc" type="button"><span class="ic">🗄️</span><span class="lb">Kimigo</span></button>
   <button data-s="scr-notes" type="button"><span class="ic">📝</span><span class="lb">Заметки</span></button>
 </nav>
 <main>
@@ -220,27 +219,34 @@
   </section>
 
   <section class="screen" id="scr-tacc">
-    <div class="tacchead" id="tacchead">Сканируйте мешок или QR ячейки</div>
-    <button class="scanbigbtn" id="scanopen-tacc" type="button"><span class="ic">📷</span> Сканировать</button>
-    <div class="scanbox" id="scanbox-tacc">
-      <div class="scancam"><video id="scanvideo-tacc" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-tacc" type="button">🔦</button><button class="scanclose" id="scanclose-tacc" type="button">✕</button><div class="scanbusy" id="scanbusy-tacc">⏳ Ждём ответ с компьютера…<br>не сканируйте</div></div>
-      <div class="scanhint" id="scanhint-tacc"></div>
+    <div class="svcfilter" id="rxswitch">
+      <button class="on" data-rx="tez" type="button">Tezber</button>
+      <button data-rx="kim" type="button">Kimigo</button>
     </div>
-    <div id="taccLog"></div>
-  </section>
 
-  <section class="screen" id="scr-kacc">
-    <div class="tacchead" id="kacchead">Полка не выбрана</div>
-    <div class="nnrow1" style="margin-bottom:8px">
-      <input id="kaccshelf" type="text" placeholder="Код полки, например V_ или V1212" autocomplete="off">
-      <button class="bigbtn" id="kaccshelfgo" type="button">Выбрать</button>
+    <div id="rxTezBlock">
+      <div class="tacchead" id="tacchead">Сканируйте мешок или QR ячейки</div>
+      <button class="scanbigbtn" id="scanopen-tacc" type="button"><span class="ic">📷</span> Сканировать</button>
+      <div class="scanbox" id="scanbox-tacc">
+        <div class="scancam"><video id="scanvideo-tacc" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-tacc" type="button">🔦</button><button class="scanclose" id="scanclose-tacc" type="button">✕</button><div class="scanbusy" id="scanbusy-tacc">⏳ Ждём ответ с компьютера…<br>не сканируйте</div></div>
+        <div class="scanhint" id="scanhint-tacc"></div>
+      </div>
+      <div id="taccLog"></div>
     </div>
-    <button class="scanbigbtn" id="scanopen-kacc" type="button"><span class="ic">📷</span> Сканировать посылку</button>
-    <div class="scanbox" id="scanbox-kacc">
-      <div class="scancam"><video id="scanvideo-kacc" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-kacc" type="button">🔦</button><button class="scanclose" id="scanclose-kacc" type="button">✕</button><div class="scanbusy" id="scanbusy-kacc">⏳ Ждём ответ с компьютера…<br>не сканируйте</div></div>
-      <div class="scanhint" id="scanhint-kacc"></div>
+
+    <div id="rxKimBlock" style="display:none">
+      <div class="tacchead" id="kacchead">Полка не выбрана</div>
+      <div class="nnrow1" style="margin-bottom:8px">
+        <input id="kaccshelf" type="text" placeholder="Код полки, например V_ или V1212" autocomplete="off">
+        <button class="bigbtn" id="kaccshelfgo" type="button">Выбрать</button>
+      </div>
+      <button class="scanbigbtn" id="scanopen-kacc" type="button"><span class="ic">📷</span> Сканировать посылку</button>
+      <div class="scanbox" id="scanbox-kacc">
+        <div class="scancam"><video id="scanvideo-kacc" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-kacc" type="button">🔦</button><button class="scanclose" id="scanclose-kacc" type="button">✕</button><div class="scanbusy" id="scanbusy-kacc">⏳ Ждём ответ с компьютера…<br>не сканируйте</div></div>
+        <div class="scanhint" id="scanhint-kacc"></div>
+      </div>
+      <div id="kaccLog"></div>
     </div>
-    <div id="kaccLog"></div>
   </section>
 
   <section class="screen" id="scr-notes">
@@ -416,7 +422,7 @@
     document.getElementById('issueSlotbar').classList.toggle('on', b.dataset.s === 'scr-issue');
     if (b.dataset.s === 'scr-notes') loadNotes();
     // уходим с другого экрана — гасим камеру, если она была включена там
-    const activePrefix = b.dataset.s === 'scr-issue' ? 'issue' : b.dataset.s === 'scr-stock' ? 'stock' : b.dataset.s === 'scr-tacc' ? 'tacc' : null;
+    const activePrefix = b.dataset.s === 'scr-issue' ? 'issue' : b.dataset.s === 'scr-stock' ? 'stock' : b.dataset.s === 'scr-tacc' ? (rxSys === 'kim' ? 'kacc' : 'tacc') : null;
     if (camState && camState.prefix !== activePrefix) stopScan(camState.prefix);
   }));
 
@@ -1139,6 +1145,22 @@
   // --- ПРИЁМКА TEZBER С ТЕЛЕФОНА: мешок → QR ячейки (открыть) → посылки → тот же QR (закрыть/сохранить) ---
   // Телефон не знает код ячейки и не решает, что это за скан — ровно как с обычным сканером-клавиатурой
   // на компьютере, это определяет компьютер (tbagPush), а телефон просто показывает его ответ.
+  // переключатель «Приёмка»: Tezber / Kimigo — одна кнопка в меню, выбор сверху на самом экране.
+  // Запоминаем последний выбор, чтобы не переключать заново при каждом заходе.
+  let rxSys = localStorage.getItem('pvz_rx_sys') === 'kim' ? 'kim' : 'tez';
+  function rxApply(){
+    document.querySelectorAll('#rxswitch button').forEach((b) => b.classList.toggle('on', b.dataset.rx === rxSys));
+    const tez = document.getElementById('rxTezBlock'), kim = document.getElementById('rxKimBlock');
+    if (tez) tez.style.display = rxSys === 'kim' ? 'none' : '';
+    if (kim) kim.style.display = rxSys === 'kim' ? '' : 'none';
+  }
+  function rxSet(v){
+    if (v === rxSys) return;
+    if (camState && (camState.prefix === 'tacc' || camState.prefix === 'kacc')) stopScan(camState.prefix); // при смене режима камера от другого режима не нужна
+    rxSys = v; localStorage.setItem('pvz_rx_sys', v); rxApply();
+  }
+  { const sw = document.getElementById('rxswitch'); if (sw) sw.addEventListener('click', (e) => { const b = e.target.closest('[data-rx]'); if (b) rxSet(b.dataset.rx); }); }
+  rxApply();
   let taccCellOpen = false, taccCount = 0, taccBusy = false;
   function taccSetHead(){
     const h = document.getElementById('tacchead');
