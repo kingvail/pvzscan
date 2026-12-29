@@ -176,6 +176,7 @@
   <button class="on" data-s="scr-issue" type="button"><span class="ic">📤</span><span class="lb">Выдача</span></button>
   <button data-s="scr-stock" type="button"><span class="ic">📦</span><span class="lb">Склад</span></button>
   <button data-s="scr-tacc" type="button"><span class="ic">📥</span><span class="lb">Приёмка</span></button>
+  <button data-s="scr-kacc" type="button"><span class="ic">🗄️</span><span class="lb">Kimigo</span></button>
   <button data-s="scr-notes" type="button"><span class="ic">📝</span><span class="lb">Заметки</span></button>
 </nav>
 <main>
@@ -226,6 +227,20 @@
       <div class="scanhint" id="scanhint-tacc"></div>
     </div>
     <div id="taccLog"></div>
+  </section>
+
+  <section class="screen" id="scr-kacc">
+    <div class="tacchead" id="kacchead">Полка не выбрана</div>
+    <div class="nnrow1" style="margin-bottom:8px">
+      <input id="kaccshelf" type="text" placeholder="Код полки, например V_ или V1212" autocomplete="off">
+      <button class="bigbtn" id="kaccshelfgo" type="button">Выбрать</button>
+    </div>
+    <button class="scanbigbtn" id="scanopen-kacc" type="button"><span class="ic">📷</span> Сканировать посылку</button>
+    <div class="scanbox" id="scanbox-kacc">
+      <div class="scancam"><video id="scanvideo-kacc" playsinline muted autoplay></video><div class="scanframe"></div><button class="scantorch" id="scantorch-kacc" type="button">🔦</button><button class="scanclose" id="scanclose-kacc" type="button">✕</button><div class="scanbusy" id="scanbusy-kacc">⏳ Ждём ответ с компьютера…<br>не сканируйте</div></div>
+      <div class="scanhint" id="scanhint-kacc"></div>
+    </div>
+    <div id="kaccLog"></div>
   </section>
 
   <section class="screen" id="scr-notes">
@@ -1058,10 +1073,11 @@
         // ячейку ещё раз, и так без остановки. Поэтому здесь: тот же код не засчитываем
         // снова, пока он не пропадёт из кадра хотя бы на несколько подряд кадров.
         let fire = false;
-        if (prefix === 'tacc') {
+        if (prefix === 'tacc' || prefix === 'kacc') {
           // пока ждём ответ по предыдущему скану — новые вообще не отправляем, какой бы код
           // ни был в кадре; один скан = один код на компьютер, именно это и попросили
-          if (taccBusy) {
+          // (общая логика для обеих приёмок — у Tezber своя переменная занятости, у Kimigo своя)
+          if (prefix === 'tacc' ? taccBusy : kaccBusy) {
             st.wasBusy = true; // «слепнем» на время загрузки — ничего не запоминаем и не сканируем
             if (code) hint.textContent = 'Ждём ответ по предыдущему скану — не сканируйте';
           } else if (st.wasBusy) {
@@ -1093,7 +1109,7 @@
         if (fire) {
           st.lastAt = Date.now();
           if (navigator.vibrate) try { navigator.vibrate(50); } catch (e) {}
-          const r = prefix === 'issue' ? applyScanIssue(code) : prefix === 'stock' ? applyScanStock(code) : await applyScanTacc(code);
+          const r = prefix === 'issue' ? applyScanIssue(code) : prefix === 'stock' ? applyScanStock(code) : prefix === 'kacc' ? await applyScanKacc(code) : await applyScanTacc(code);
           flashFrame(r.ok);
           hint.textContent = r.msg;
         }
@@ -1196,6 +1212,83 @@
     if (row) pollTaccResult(pushed.id, row); else { taccBusy = false; taccSetHead(); }
     return { ok: true, msg: 'Отправлено, ждём ответ сайта…' };
   }
+
+  // --- ПРИЁМКА KIMIGO С ТЕЛЕФОНА: полка (вводится один раз, можно сменить в любой момент) → сканы посылок ---
+  // В отличие от Tezber, полки Kimigo — произвольные коды (например V1212), а не фиксированный
+  // список QR-наклеек, поэтому телефон явно говорит компьютеру, что он отправляет — полку или
+  // посылку, а не полагается на угадывание по формату кода.
+  let kaccShelf = '', kaccCount = 0, kaccBusy = false;
+  function kaccSetHead(){
+    const h = document.getElementById('kacchead');
+    if (h) h.textContent = kaccShelf ? (kaccShelf + ' — принято: ' + kaccCount) : 'Полка не выбрана';
+    const ov = document.getElementById('scanbusy-kacc');
+    if (ov) ov.classList.toggle('on', kaccBusy);
+  }
+  function kaccAddLog(code, text, state){
+    const el = document.getElementById('kaccLog');
+    if (!el) return null;
+    const row = document.createElement('div');
+    row.className = 'tlog-item ' + state;
+    row.innerHTML = '<span class="tcode">'+esc(code)+'</span><span class="ttext">'+esc(text)+'</span>';
+    el.prepend(row);
+    while (el.children.length > 30) el.removeChild(el.lastChild);
+    return row;
+  }
+  async function pollKaccResult(id, row, isShelf){
+    try {
+      const started = Date.now();
+      let said = false;
+      while (Date.now() - started < 75000) {
+        await new Promise((r) => setTimeout(r, 700));
+        if (!said && Date.now() - started > 4000) { said = true; const t = row.querySelector('.ttext'); if (t) t.textContent = 'Сайт обрабатывает, может занять до минуты…'; }
+        let j;
+        try { j = await call('queueGet', [id]); } catch (err) { continue; }
+        const st = j && j.row && j.row.status;
+        if (!st || st === 'pending') continue;
+        const result = (j.row.result || '').trim();
+        const ok = st === 'done';
+        row.className = 'tlog-item ' + (ok ? 'ok' : 'err');
+        row.querySelector('.ttext').textContent = result || (ok ? 'Готово' : 'Ошибка');
+        if (ok) {
+          if (isShelf) { kaccShelf = (result.replace(/^Полка выбрана:\s*/i, '') || kaccShelf).trim(); kaccCount = 0; playCellOpenTone(); }
+          else { kaccCount++; playTzOkSound(); }
+          if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (e) {}
+        } else if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
+        kaccSetHead();
+        return;
+      }
+      row.className = 'tlog-item err';
+      row.querySelector('.ttext').textContent = 'Нет ответа с компьютера за 75 секунд — проверьте вручную';
+      kaccSetHead();
+    } finally {
+      kaccBusy = false; kaccSetHead();
+    }
+  }
+  async function kaccSend(k, code, isShelf){
+    kaccBusy = true; kaccSetHead();
+    const row = kaccAddLog(code, isShelf ? 'Выбираю полку…' : 'Отправляю…', 'pending');
+    let pushed;
+    try {
+      pushed = await call('push', ['phone-to-desktop', { action: 'kimAccept', k, code }]);
+    } catch (err) {
+      kaccBusy = false; kaccSetHead();
+      if (row) { row.className = 'tlog-item err'; row.querySelector('.ttext').textContent = 'Не отправилось: ' + err.message; }
+      return { ok: false, msg: 'Не отправилось: ' + err.message };
+    }
+    if (row) pollKaccResult(pushed.id, row, isShelf); else { kaccBusy = false; kaccSetHead(); }
+    return { ok: true, msg: isShelf ? 'Выбираю полку…' : 'Отправлено, ждём ответ сайта…' };
+  }
+  async function applyScanKacc(code){
+    if (!kaccShelf) { const h = document.getElementById('kacchead'); if (h) h.textContent = 'Сначала укажите полку выше'; return { ok: false, msg: 'Сначала укажите полку выше' }; }
+    return kaccSend('parcel', code, false);
+  }
+  { const go = document.getElementById('kaccshelfgo'), inp = document.getElementById('kaccshelf');
+    const go0 = () => { const v = (inp && inp.value || '').trim(); if (!v) return; kaccSend('shelf', v, true); if (inp) inp.value = ''; };
+    if (go) go.addEventListener('click', go0);
+    if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go0(); } });
+  }
+  wireScanner('kacc');
+  kaccSetHead();
   wireScanner('tacc');
   taccSetHead();
   window.addEventListener('pagehide', () => {
