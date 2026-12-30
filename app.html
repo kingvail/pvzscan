@@ -1356,5 +1356,37 @@
     }
   }
   if (BASE && KEY) loadStock();
+
+  // «Отправить на телефон» с компьютера: там нашли клиента (с ПК видно, что у него много
+  // посылок) и одним нажатием отправили его сюда — телефон сам открывает «Выдачу» и подставляет
+  // номер, искать заново не нужно. Проверяем очередь, пока экран открыт (на фоне — не тратим батарею).
+  let focusBusy = false;
+  async function checkFocusClient(){
+    if (focusBusy) return;
+    focusBusy = true;
+    try {
+      const j = await call('pull', ['desktop-to-phone', 'pending']);
+      for (const r of (j && j.rows) || []) {
+        let payload; try { payload = JSON.parse(r.payload || '{}'); } catch (e) { payload = {}; }
+        if (payload.action !== 'focusClient' || !payload.phone) { call('update', [r.id, 'error', 'Неизвестная команда']).catch(() => {}); continue; }
+        call('update', [r.id, 'done', 'Открыто на телефоне']).catch(() => {});
+        await loadStock(); // компьютер перед отправкой сам обновляет склад, но подстрахуемся
+        const idx = slots.findIndex((s) => !s.trim());
+        active = idx >= 0 ? idx : 0;
+        slots[active] = String(payload.phone);
+        const navBtn = document.querySelector('nav button[data-s="scr-issue"]');
+        if (navBtn) navBtn.click();
+        renderIssue();
+        if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (e) {}
+        playSuccessSound();
+      }
+    } catch (e) { /* молча — следующая попытка по таймеру */ }
+    finally { focusBusy = false; }
+  }
+  if (BASE && KEY) {
+    setInterval(() => { if (document.visibilityState === 'visible') checkFocusClient(); }, 4000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkFocusClient(); });
+    checkFocusClient();
+  }
 </script>
 </body></html>
